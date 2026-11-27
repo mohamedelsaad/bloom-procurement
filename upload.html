@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bloom — Check a SofTech File</title>
+
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --good: #34d399;
+      --bad: #f87171;
+      --warn: #fbbf24;
+      --line: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 32px 16px;
+    }
+    .wrap { max-width: 1100px; margin: 0 auto; }
+    a { color: var(--accent); }
+    .back { display: inline-block; margin-bottom: 12px; text-decoration: none; }
+    header { text-align: center; margin-bottom: 8px; }
+    h1 { font-size: 1.8rem; margin: 0 0 4px; }
+    h2 { font-size: 1.05rem; margin: 0 0 12px; }
+    .subtitle { color: var(--muted); margin: 0; }
+
+    .card {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 14px; padding: 20px 22px; margin-top: 16px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    select, input[type=text] {
+      background: #0b1222; color: var(--text); border: 1px solid var(--line);
+      border-radius: 10px; padding: 10px 12px; font-size: 0.95rem; min-width: 280px;
+    }
+    button, .file-btn {
+      background: var(--accent); color: #06283d; border: none;
+      padding: 10px 20px; border-radius: 10px; font-size: 0.95rem;
+      font-weight: 600; cursor: pointer; display: inline-block;
+    }
+    button:hover, .file-btn:hover { filter: brightness(1.08); }
+    input[type=file] { display: none; }
+    #fileName { color: var(--muted); }
+
+    #status {
+      margin-top: 16px; padding: 10px 16px; border-radius: 10px;
+      background: var(--card); border: 1px solid var(--line); text-align: center;
+    }
+    #status.ok  { border-color: var(--good); color: var(--good); }
+    #status.err { border-color: var(--bad);  color: #fca5a5; }
+
+    .grid {
+      display: grid; gap: 14px; margin-top: 16px;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    }
+    .stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+    .stat .label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: .04em; }
+    .stat .value { font-size: 1.45rem; font-weight: 700; margin-top: 6px; word-break: break-all; }
+    .stat .sub   { color: var(--muted); font-size: 0.8rem; margin-top: 4px; }
+    .stat.big .value { color: var(--accent); }
+
+    #warnings { color: var(--warn); margin: 12px 0 0; padding-left: 20px; }
+    #matchResult { margin-top: 14px; font-weight: 600; font-size: 1.05rem; }
+    #matchResult.ok  { color: var(--good); }
+    #matchResult.bad { color: var(--bad); }
+
+    .table-wrap { overflow-x: auto; margin-top: 8px; }
+    table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+    th, td { border-bottom: 1px solid var(--line); padding: 7px 9px; text-align: left; white-space: nowrap; }
+    th { color: var(--muted); font-weight: 600; }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .note { color: var(--muted); font-size: 0.85rem; margin-top: 10px; }
+    .field { display: block; color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .field input {
+      display: block; margin-top: 6px; background: #0b1222; color: var(--text);
+      border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+      font-size: 0.95rem; color-scheme: dark;
+    }
+    .field input:disabled { opacity: 0.75; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; filter: none; }
+    .bar { height: 10px; background: #0b1222; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; margin-top: 14px; }
+    #uploadBar { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+    #uploadStep { color: var(--muted); font-size: 0.9rem; margin-top: 8px; }
+    #uploadMsg { color: var(--warn); margin-top: 12px; }
+    #uploadResult { margin-top: 14px; font-weight: 600; line-height: 1.5; }
+    #uploadResult.ok  { color: var(--good); }
+    #uploadResult.bad { color: var(--bad); }
+    .hidden { display: none; }
+    footer { text-align: center; color: var(--muted); font-size: 0.8rem; margin-top: 36px; }
+  </style>
+</head>
+<body>
+  <div class="wrap" data-protected hidden>
+    <a class="back" href="index.html">← Back to dashboard</a> &nbsp;·&nbsp; <a class="back" href="history.html">🕘 Upload history</a> &nbsp;·&nbsp; <a class="back" href="sales-upload.html">🧾 Upload sales</a> &nbsp;·&nbsp; <a class="back" href="history-upload.html">🗓️ Upload 2025</a> &nbsp;·&nbsp; <a class="back" href="branches.html">🏬 Branch report</a> &nbsp;·&nbsp; <a class="back" href="suppliers.html">🏭 Suppliers</a> &nbsp;·&nbsp; <a class="back" href="trends.html">📈 Trends</a> &nbsp;·&nbsp; <a class="back" href="purchases.html">🛒 Purchases</a>
+    <header>
+      <h1>⬆ Check a SofTech File</h1>
+      <p class="subtitle">Check a SofTech file in your browser — only Step 4 sends it to the database</p>
+    </header>
+
+    <!-- STEP 1 -->
+    <div class="card">
+      <h2>Step 1 — What kind of report is it?</h2>
+      <select id="reportType">
+        <option value="SALES_AMOUNT">Sales — AMOUNT report (المبلغ)</option>
+        <option value="STOCK">Stock snapshot (أرصدة الفروع)</option>
+      </select>
+    </div>
+
+    <!-- STEP 2 -->
+    <div class="card">
+      <h2>Step 2 — Pick the file exported from SofTech</h2>
+      <div class="row">
+        <label class="file-btn" for="file">📂 Choose file…</label>
+        <input id="file" type="file" accept=".htm,.html,.xls,.xlsx" />
+        <span id="fileName">No file chosen</span>
+      </div>
+      <p class="note">Accepted: SofTech exports (.htm / .html / .xls) and real Excel files (.xlsx). Big files (40 MB) take a few seconds.</p>
+    </div>
+
+    <div id="status">Waiting for a file…</div>
+
+    <!-- RESULTS -->
+    <div id="results" class="hidden">
+      <div class="grid">
+        <div class="stat"><div class="label">Rows found</div><div class="value" id="sRows">—</div><div class="sub" id="sRowsSub"></div></div>
+        <div class="stat"><div class="label">Distinct items</div><div class="value" id="sItems">—</div><div class="sub">unique item codes</div></div>
+        <div class="stat"><div class="label" id="sThirdLabel">—</div><div class="value" id="sThird">—</div><div class="sub" id="sThirdSub"></div></div>
+        <div class="stat big"><div class="label" id="sTotalLabel">Grand total</div><div class="value" id="sTotal">—</div><div class="sub" id="sTotalSub"></div></div>
+        <div class="stat"><div class="label" id="sTotal2Label">—</div><div class="value" id="sTotal2">—</div><div class="sub" id="sTotal2Sub"></div></div>
+      </div>
+      <ul id="warnings"></ul>
+
+      <!-- STEP 3 -->
+      <div class="card">
+        <h2>Step 3 — Compare with the SofTech grand total</h2>
+        <div class="row">
+          <input id="softechTotal" type="text" placeholder="Type the total shown in SofTech, e.g. 449,013,473.33" />
+          <button id="checkBtn">Check</button>
+        </div>
+        <div id="matchResult"></div>
+      </div>
+
+      <!-- STEP 4 (appears only after a MATCH) -->
+      <div class="card hidden" id="uploadCard">
+        <h2>Step 4 — Save to the database</h2>
+        <div id="uploadSales" class="hidden">
+          <label class="field">Month this sales file belongs to
+            <input id="salesMonth" type="month" />
+          </label>
+          <p class="note" id="salesMonthNote"></p>
+        </div>
+        <div id="uploadStock" class="hidden">
+          <label class="field">Stock snapshot date — the day this stock was exported from SofTech
+            <input id="snapshotDate" type="date" />
+          </label>
+          <p class="note">Saving the same date again replaces that day's stock. A new date adds a new snapshot; the dashboard always shows the latest one.</p>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button id="uploadBtn">⬆ Save to database</button>
+        </div>
+        <div id="uploadMsg"></div>
+        <div id="uploadProgress" class="hidden">
+          <div class="bar"><div id="uploadBar"></div></div>
+          <div id="uploadStep"></div>
+        </div>
+        <div id="uploadResult"></div>
+      </div>
+
+      <!-- PREVIEW -->
+      <div class="card">
+        <h2>Preview — first 20 rows</h2>
+        <div class="table-wrap"><table id="preview"></table></div>
+        <p class="note">Numbers are shown exactly as they appear in the file (zero rounding).</p>
+      </div>
+    </div>
+
+    <footer>🔒 Team sign-in required · Steps 1–3 run only in your browser · Step 4 saves through checked database functions</footer>
+  </div>
+
+  <!-- Supabase library, shared settings and the shared login gate -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="auth.js"></script>
+
+  <!-- SheetJS: only needed for real Excel (.xlsx) files -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+
+  <!-- SofTech file reader (shared with sales-upload.html) -->
+  <script src="softech-parser.js"></script>
+
+  <!-- =================================================================
+       PAGE LOGIC — buttons, status, results, preview
+       ================================================================= -->
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const S = window.SofTech;
+    const TYPE_NAME = {
+      SALES_AMOUNT: "Sales — AMOUNT report",
+      STOCK: "Stock snapshot",
+      SALES_OTHER: "a sales report WITHOUT the profit column",
+      UNKNOWN: "an unrecognised file",
+    };
+    let last = null;          // { res, fileName, seconds }
+    let matchOk = false;      // true after a ✅ MATCH in Step 3
+    let typedSoftech = null;  // the SofTech total that matched (exact text)
+    let uploading = false;    // an upload is in progress
+    let saved = false;        // this file was saved successfully
+
+    function setStatus(msg, kind) { $("status").textContent = msg; $("status").className = kind || ""; }
+    const count = (n) => Number(n).toLocaleString("en-US");
+    // Exact money: every decimal kept, but always at least 2 (1,202.3 -> 1,202.30)
+    const money = (d) => { const [i, f = ""] = S.toGrouped(d).split("."); return i + "." + f.padEnd(2, "0"); };
+    const egpExact = (d) => "EGP " + money(d);
+    // A number exactly as written in the file, with thousands separators added
+    const asInFile = (s) => {
+      if (s === null || s === undefined) return "—";
+      const neg = s.startsWith("-");
+      const [i, f] = s.replace("-", "").split(".");
+      return (neg ? "-" : "") + i.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (f !== undefined ? "." + f : "");
+    };
+    const egpRounded = (d) => "EGP " + S.toNumber(d).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    async function handleFile(file) {
+      $("results").classList.add("hidden");
+      $("fileName").textContent = file.name;
+      setStatus(`Reading “${file.name}” (${(file.size / 1048576).toFixed(1)} MB)…`);
+      const t0 = performance.now();
+      try {
+        const buf = await file.arrayBuffer();
+        const res = await S.readBuffer(buf, {
+          XLSX: window.XLSX || null,
+          onProgress: (p) => setStatus(`Reading “${file.name}”… ${Math.round(p * 100)}%`),
+        });
+        last = { res, fileName: file.name, seconds: (performance.now() - t0) / 1000 };
+        render();
+      } catch (err) {
+        console.error(err);
+        last = null;
+        setStatus("⚠️ Could not read this file: " + err.message, "err");
+      }
+    }
+
+    function render() {
+      const { res, fileName, seconds } = last;
+      const chosen = $("reportType").value;
+      $("results").classList.add("hidden");
+      matchOk = false;
+      typedSoftech = null;
+      resetUpload();
+
+      if (res.type === "UNKNOWN") {
+        return setStatus(`⚠️ “${fileName}” is not a SofTech sales (AMOUNT) or stock report I recognise. Check you exported the right report.`, "err");
+      }
+      if (res.type === "SALES_OTHER") {
+        return setStatus("⚠️ This sales report has no profit column (مبلغ الربح) — it looks like the consumer-price layout. Please export the AMOUNT report instead: actual sales must come from the AMOUNT report.", "err");
+      }
+      if (res.missingColumns) {
+        return setStatus(`⚠️ This looks like a ${TYPE_NAME[res.type]}, but these columns are missing: ${res.missingColumns.join(", ")}.`, "err");
+      }
+      if (res.type !== chosen) {
+        return setStatus(`⚠️ You chose “${TYPE_NAME[chosen]}”, but this file is a ${TYPE_NAME[res.type]}. Change Step 1 or pick the right file.`, "err");
+      }
+      if (res.rows.length === 0) {
+        return setStatus("⚠️ The file was recognised, but no data rows were found in it.", "err");
+      }
+
+      const isSales = res.type === "SALES_AMOUNT";
+      $("sRows").textContent = count(res.rows.length);
+      $("sRowsSub").textContent = res.period ? `period in file: ${res.period.from} → ${res.period.to}` : res.source;
+      $("sItems").textContent = count(res.items.size);
+      $("sThirdLabel").textContent = isSales ? "Fee lines" : "Stores";
+      $("sThird").textContent = count(isSales ? res.stats.feeLines : res.stores.size);
+      $("sThirdSub").textContent = isSales ? "delivery/Instashop fees (money kept, units ignored)" : "SofTech stores in this snapshot";
+      $("sTotalLabel").textContent = isSales ? "Total sales (Σ amount, incl. VAT)" : "Stock value at cost (Σ balance × cost)";
+      $("sTotal").textContent = egpExact(res.total);
+      $("sTotalSub").textContent = "≈ " + egpRounded(res.total) + " (rounded for display only)";
+      $("sTotal2Label").textContent = isSales ? "Total profit (Σ مبلغ الربح)" : "Stock value at selling price";
+      $("sTotal2").textContent = egpExact(res.total2);
+      $("sTotal2Sub").textContent = isSales ? "as reported by SofTech (includes VAT effects)" : "incl. VAT";
+
+      const w = [];
+      if (res.stats.badRows) w.push(`${count(res.stats.badRows)} row(s) had an unreadable number and were skipped — please check the file.`);
+      if (res.stats.missingCost) w.push(`${count(res.stats.missingCost)} stock row(s) have no cost price (counted as 0 in the total).`);
+      if (!isSales && res.stats.fractional) w.push(`${count(res.stats.fractional)} stock row(s) have part-pack (fractional) quantities — kept exactly, just so you know.`);
+      $("warnings").replaceChildren(...w.map((t) => { const li = document.createElement("li"); li.textContent = t; return li; }));
+
+      renderPreview(res);
+      $("results").classList.remove("hidden");
+      setStatus(`✅ Read ${count(res.rows.length)} rows from “${fileName}” in ${seconds.toFixed(1)} s — nothing was sent anywhere.`, "ok");
+      if ($("softechTotal").value.trim()) checkTotal();
+      else { $("matchResult").textContent = ""; $("matchResult").className = ""; renderUploadCard(); }
+    }
+
+    function renderPreview(res) {
+      const isSales = res.type === "SALES_AMOUNT";
+      const heads = isSales
+        ? ["Code", "Item", "Main supplier", "Quantity", "Amount (EGP)", "Profit (EGP)", "Fee line"]
+        : ["Code", "Item", "Store", "Balance", "Cost (EGP)", "Selling price (EGP)", "Value at cost (EGP)", "Has expiry"];
+      const fmt = asInFile;
+      const rows = res.rows.slice(0, 20).map((r) => isSales
+        ? [[r.code], [r.item, "auto"], [r.supplier, "auto"], [fmt(r.qty), "num"], [fmt(r.amount), "num"], [fmt(r.profit), "num"], [r.isFee ? "yes" : ""]]
+        : [[r.code], [r.item, "auto"], [r.store, "auto"], [fmt(r.balance), "num"], [fmt(r.cost), "num"], [fmt(r.price), "num"],
+           [r.cost === null ? "—" : money(S.mul(S.dec(r.balance), S.dec(r.cost))), "num"], [r.hasExpiry ? "yes" : ""]]);
+
+      const table = $("preview");
+      const thead = document.createElement("tr");
+      heads.forEach((h) => { const th = document.createElement("th"); th.textContent = h; thead.appendChild(th); });
+      const trs = rows.map((cells) => {
+        const tr = document.createElement("tr");
+        cells.forEach(([text, kind]) => {
+          const td = document.createElement("td");
+          td.textContent = text;
+          if (kind === "num") td.className = "num";
+          if (kind === "auto") td.dir = "auto";
+          tr.appendChild(td);
+        });
+        return tr;
+      });
+      table.replaceChildren(thead, ...trs);
+    }
+
+    function checkTotal() {
+      const out = $("matchResult");
+      matchOk = false;
+      typedSoftech = null;
+      if (!last || last.res.rows.length === 0) { out.textContent = "Pick a file first."; out.className = "bad"; return renderUploadCard(); }
+      const typed = S.cleanNumber($("softechTotal").value);
+      if (typed === null) { out.textContent = "Type a number, for example 449,013,473.33"; out.className = "bad"; return renderUploadCard(); }
+      const diff = S.abs(S.sub(last.res.total, S.dec(typed)));
+      if (S.cmp(diff, S.dec("0.01")) <= 0) {
+        out.textContent = `✅ MATCH — the file total agrees with SofTech (difference EGP ${money(diff)}).`;
+        out.className = "ok";
+        matchOk = true;
+        typedSoftech = typed;
+      } else {
+        out.textContent = `❌ MISMATCH — the file total differs from SofTech by EGP ${money(diff)}. Do not upload this file until the difference is explained.`;
+        out.className = "bad";
+      }
+      renderUploadCard();
+    }
+
+    // =================================================================
+    // STEP 4 — save to the database (Phase 5)
+    // The page only SENDS rows; every check is repeated inside the
+    // database (db/11_upload_functions.sql) before anything is saved.
+    // =================================================================
+    const CHUNK = 2000;   // rows per request
+    const isoDate = (d) => { const [y, m, dd] = d.split("/").map(Number); return `${y}-${String(m).padStart(2, "0")}-${String(dd).padStart(2, "0")}`; };
+    const monthLabel = (ym) => { const [y, m] = ym.split("-").map(Number); return new Date(y, m - 1, 1).toLocaleString("en-US", { month: "long", year: "numeric" }); };
+    const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
+    // The month a sales file covers, from the dates in its header
+    function salesPeriod(res) {
+      if (!res.period) return { month: null, from: null, to: null };
+      const from = isoDate(res.period.from), to = isoDate(res.period.to);
+      if (from.slice(0, 7) !== to.slice(0, 7)) {
+        return { error: `This file covers ${from} → ${to}, more than one month, so it can't be saved as monthly sales. Export one calendar month at a time. (The Jan–Oct 2026 reference is already in the database.)` };
+      }
+      return { month: from.slice(0, 7), from, to };
+    }
+
+    function resetUpload() {
+      saved = false;
+      $("uploadCard").classList.add("hidden");
+      $("uploadProgress").classList.add("hidden");
+      $("uploadBar").style.width = "0";
+      $("uploadStep").textContent = "";
+      $("uploadResult").textContent = "";
+      $("uploadResult").className = "";
+      $("salesMonth").value = "";
+      $("salesMonth").disabled = false;
+    }
+
+    function renderUploadCard() {
+      const card = $("uploadCard");
+      if (!last || !matchOk) { card.classList.add("hidden"); return; }
+      card.classList.remove("hidden");
+      const res = last.res;
+      const isSales = res.type === "SALES_AMOUNT";
+      $("uploadSales").classList.toggle("hidden", !isSales);
+      $("uploadStock").classList.toggle("hidden", isSales);
+      if (isSales) {                       // sales are saved from sales-upload.html (one or many branch files)
+        $("uploadMsg").replaceChildren("Sales files are saved from the Upload sales page — it takes one All Branches file or several branch files at once. ");
+        const go = document.createElement("a"); go.href = "sales-upload.html"; go.textContent = "Open Upload sales →";
+        $("uploadMsg").append(go);
+        $("uploadBtn").disabled = true;
+        return;
+      }
+
+      let blocker = null;
+      if (!(window.BloomAuth && BloomAuth.hasRole("admin", "uploader"))) {
+        blocker = "Your role can check files but not save them. Ask the admin for the Uploader role.";
+      }
+      if (isSales) {
+        if (!res.allBranches) {
+          blocker = blocker || "This is not an “All Branches” sales report. Only chain-wide (All Branches) sales files can be saved for now.";
+        }
+        const p = salesPeriod(res);
+        if (p.error) {
+          blocker = blocker || p.error;
+          $("salesMonthNote").textContent = "";
+        } else if (p.month) {
+          $("salesMonth").value = p.month;
+          $("salesMonth").disabled = true;
+          $("salesMonthNote").textContent = `Taken from the file: ${p.from} → ${p.to} (${monthLabel(p.month)}). Saving the same month again replaces it.`;
+        } else {
+          $("salesMonth").disabled = uploading;
+          $("salesMonthNote").textContent = "This file has no dates in it — choose the month it belongs to. Saving the same month again replaces it.";
+        }
+      } else if (!$("snapshotDate").value) {
+        $("snapshotDate").value = todayISO();
+      }
+      $("uploadMsg").textContent = blocker || "";
+      $("uploadBtn").disabled = !!blocker || uploading || saved;
+    }
+
+    function progress(fraction, text) {
+      $("uploadProgress").classList.remove("hidden");
+      $("uploadBar").style.width = Math.round(fraction * 100) + "%";
+      $("uploadStep").textContent = text;
+    }
+
+    function lockPage(locked) {
+      ["file", "reportType", "softechTotal", "checkBtn", "salesMonth", "snapshotDate", "uploadBtn"]
+        .forEach((id) => { if (locked) $(id).disabled = true; });
+      document.querySelector('label[for="file"]').style.pointerEvents = locked ? "none" : "";
+      if (!locked) ["file", "reportType", "softechTotal", "checkBtn", "snapshotDate"].forEach((id) => { $(id).disabled = false; });
+    }
+
+    // Call a database function; retry short network hiccups (safe: chunks are idempotent)
+    async function rpc(name, args, tries = 1) {
+      for (let attempt = 1; ; attempt++) {
+        const { data, error } = await window.db.rpc(name, args);
+        if (!error) return data;
+        const retryable = !error.code || /^(5|08)/.test(error.code) || /fetch|network/i.test(error.message || "");
+        if (attempt >= tries || !retryable) throw new Error(error.message || String(error));
+        await new Promise((r) => setTimeout(r, 1500 * attempt));
+      }
+    }
+
+    async function saveToDatabase() {
+      if (!last || !matchOk || uploading || saved) return;
+      const res = last.res;
+      const isSales = res.type === "SALES_AMOUNT";
+      const rows = S.toUploadRows(res);
+      let params, what;
+
+      if (isSales) {
+        const m = $("salesMonth").value;
+        if (!/^\d{4}-\d{2}$/.test(m)) { $("uploadMsg").textContent = "Choose the month first."; return; }
+        const p = salesPeriod(res);
+        params = { p_month_id: Number(m.replace("-", "")), p_period_from: p.from || null, p_period_to: p.to || null, p_snapshot_date: null };
+        what = `the sales of ${monthLabel(m)}`;
+      } else {
+        const d = $("snapshotDate").value;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { $("uploadMsg").textContent = "Choose the snapshot date first."; return; }
+        params = { p_month_id: null, p_period_from: null, p_period_to: null, p_snapshot_date: d };
+        what = `the stock snapshot of ${d}`;
+      }
+      const ok = confirm(
+        `Save ${count(rows.length)} rows as ${what}?\n\n` +
+        `Total: ${egpExact(res.total)} (matches SofTech)\n\n` +
+        `If ${isSales ? "this month" : "this date"} is already in the database, it will be REPLACED by this file.`);
+      if (!ok) return;
+
+      uploading = true;
+      lockPage(true);
+      $("uploadMsg").textContent = "";
+      $("uploadResult").textContent = "";
+      $("uploadResult").className = "";
+      let batchId = null;
+      try {
+        progress(0.02, "Opening the upload…");
+        batchId = await rpc("upload_begin", {
+          p_kind: res.type,
+          p_file_name: last.fileName,
+          p_row_count: rows.length,
+          p_file_total: S.toPlain(res.total),
+          p_softech_total: typedSoftech,
+          ...params,
+        });
+        for (let i = 0; i < rows.length; i += CHUNK) {
+          await rpc("upload_add_rows", { p_batch_id: batchId, p_first_row_no: i + 1, p_rows: rows.slice(i, i + CHUNK) }, 3);
+          const sent = Math.min(i + CHUNK, rows.length);
+          progress(0.05 + 0.85 * (sent / rows.length), `Sending rows… ${count(sent)} of ${count(rows.length)}`);
+        }
+        progress(0.95, "All rows received. The database is re-checking every row and the total, then saving (can take up to a minute)…");
+        const r = await rpc("upload_commit", { p_batch_id: batchId });
+        if (!r || !r.ok) { batchId = null; throw new Error((r && r.reason) || "The database did not confirm the save."); }
+
+        saved = true;
+        progress(1, "Done.");
+        const parts = [
+          `✅ Saved — upload #${r.batch_id}: ${count(r.rows)} rows, total EGP ${money(S.dec(r.loaded_total))}, matches SofTech (EGP ${money(S.dec(r.softech_total))}).`,
+        ];
+        if (r.replaced_batches && r.replaced_batches.length) parts.push(`It replaced earlier upload #${r.replaced_batches.join(", #")} for the same ${isSales ? "month" : "date"}.`);
+        if (r.new_items) parts.push(`${count(r.new_items)} new item code(s) were added.`);
+        if (r.new_stores) parts.push(`${count(r.new_stores)} new store(s) were added.`);
+        parts.push("The dashboard is updated.");
+        $("uploadResult").textContent = parts.join(" ");
+        $("uploadResult").className = "ok";
+        const link = document.createElement("a");
+        link.href = "history.html";
+        link.textContent = "See it in the upload history →";
+        $("uploadResult").append(" ", link);
+      } catch (err) {
+        console.error(err);
+        if (batchId) { try { await window.db.rpc("upload_cancel", { p_batch_id: batchId }); } catch (e) { /* ignore */ } }
+        $("uploadProgress").classList.add("hidden");
+        $("uploadResult").textContent = "❌ Not saved: " + err.message + " Your live data was not changed.";
+        $("uploadResult").className = "bad";
+      } finally {
+        uploading = false;
+        lockPage(false);
+        renderUploadCard();
+      }
+    }
+
+    $("file").addEventListener("change", async (e) => {
+      const f = e.target.files[0];
+      if (f) await handleFile(f);
+      e.target.value = "";               // lets you pick the same file again
+    });
+    $("reportType").addEventListener("change", () => { if (last) render(); });
+    $("checkBtn").addEventListener("click", checkTotal);
+    $("softechTotal").addEventListener("keydown", (e) => { if (e.key === "Enter") checkTotal(); });
+    $("uploadBtn").addEventListener("click", saveToDatabase);
+    // warn before closing the tab in the middle of an upload
+    window.addEventListener("beforeunload", (e) => { if (uploading) { e.preventDefault(); e.returnValue = ""; } });
+
+    window.BloomUpload = { handleFile };   // used for testing
+  </script>
+</body>
+</html>

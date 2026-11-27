@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bloom — Supplier Report</title>
+
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --text: #e2e8f0; --muted: #94a3b8;
+      --accent: #38bdf8; --good: #34d399; --bad: #f87171; --warn: #fbbf24;
+      --line: #334155; --dead: #f87171; --vslow: #fb923c; --slow: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg); color: var(--text); min-height: 100vh; padding: 32px 16px; }
+    .wrap { max-width: 1400px; margin: 0 auto; }
+    a { color: var(--accent); }
+    .nav { display: flex; flex-wrap: wrap; gap: 18px; margin-bottom: 12px; }
+    .nav a { text-decoration: none; }
+    header { text-align: center; margin-bottom: 8px; }
+    h1 { font-size: 1.8rem; margin: 0 0 4px; }
+    h2 { font-size: 1.1rem; margin: 0 0 12px; }
+    .subtitle { color: var(--muted); margin: 0; font-size: 0.9rem; }
+
+    #status { margin: 16px auto 0; padding: 10px 16px; border-radius: 10px; max-width: 700px;
+      background: var(--card); border: 1px solid var(--line); text-align: center; }
+    #status.ok  { border-color: var(--good); color: var(--good); }
+    #status.err { border-color: var(--bad);  color: #fca5a5; }
+
+    #coverage { margin-top: 18px; border-radius: 14px; padding: 14px 18px; border: 1px solid var(--line); background: var(--card); font-size: 0.9rem; line-height: 1.5; }
+    #coverage.warn { border-color: var(--warn); }
+    #coverage.ok   { border-color: var(--good); }
+    #coverage b { color: var(--text); }
+    #coverage .dim { color: var(--muted); }
+
+    .grid { display: grid; gap: 14px; margin-top: 18px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+    .stat { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--c, var(--accent)); border-radius: 14px; padding: 14px 16px; }
+    .stat .label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: .04em; }
+    .stat .value { font-size: clamp(1.05rem, 1.8vw, 1.45rem); font-weight: 700; margin-top: 6px; overflow-wrap: anywhere; }
+    .stat .sub { color: var(--muted); font-size: 0.8rem; margin-top: 4px; }
+
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin-top: 18px; }
+    .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+    .spacer { flex: 1; }
+    input.search { background: #0b1222; color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 0.88rem; min-width: 180px; }
+    label.chk { color: var(--muted); font-size: 0.88rem; display: inline-flex; gap: 6px; align-items: center; }
+    button.main { background: var(--accent); color: #06283d; border: none; padding: 9px 18px; border-radius: 10px; font-size: 0.9rem; font-weight: 600; cursor: pointer; }
+    button.main:hover { filter: brightness(1.08); }
+    button.main:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .table-wrap { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; font-size: 0.84rem; }
+    th, td { padding: 8px 9px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--line); }
+    th { color: var(--muted); font-weight: 600; }
+    th.sort { cursor: pointer; user-select: none; }
+    th.sort:hover { color: var(--text); }
+    th.on { color: var(--accent); }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    td.dim { color: var(--muted); }
+    tr.click { cursor: pointer; }
+    tr.click:hover td { background: rgba(56, 189, 248, 0.07); }
+    tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
+    tr.open td { background: rgba(56, 189, 248, 0.07); }
+    .caret { color: var(--muted); font-size: 0.72rem; margin-right: 4px; }
+    .untagged { color: var(--muted); font-style: italic; }
+    .pill { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 0.72rem; font-weight: 600; border: 1px solid; }
+    .h-DEAD { color: var(--dead); border-color: var(--dead); }
+    .h-VERY_SLOW { color: var(--vslow); border-color: var(--vslow); }
+    .h-SLOW { color: var(--slow); border-color: var(--slow); }
+    .h-LOW_COVER, .h-OUT_OF_STOCK { color: var(--accent); border-color: var(--accent); }
+    .h-HEALTHY { color: var(--good); border-color: var(--good); }
+    .riskbar { display: inline-block; width: 60px; height: 8px; border-radius: 4px; background: #0b1222; vertical-align: middle; margin-left: 6px; overflow: hidden; }
+    .riskbar i { display: block; height: 100%; background: var(--vslow); }
+    .subpanel { padding: 10px 0 4px; }
+    .subpanel .mini { font-size: 0.82rem; }
+    .subpanel .muted { color: var(--muted); font-size: 0.8rem; margin: 4px 0 8px; }
+    .note { color: var(--muted); font-size: 0.8rem; margin-top: 10px; line-height: 1.5; }
+    footer { text-align: center; color: var(--muted); font-size: 0.8rem; margin-top: 30px; }
+  </style>
+</head>
+<body>
+  <div class="wrap" data-protected hidden>
+    <div class="nav">
+      <a href="index.html">← Dashboard</a>
+      <a href="sales-upload.html">🧾 Upload sales</a>
+      <a href="history-upload.html">🗓️ Upload 2025</a>
+      <a href="upload.html">⬆ Check &amp; upload stock</a>
+      <a href="stock-health.html">📉 Stock health</a>
+      <a href="branches.html">🏬 Branch report</a>
+      <a href="history.html">🕘 Upload history</a>
+      <a href="trends.html">📈 Trends</a>
+      <a href="purchases.html">🛒 Purchases</a>
+      <a href="supplier-merge.html">🔗 Merge suppliers</a>
+    </div>
+    <header>
+      <h1>🏭 Supplier Report</h1>
+      <p class="subtitle" id="metaLine">Sales, margin and stock health per supplier</p>
+    </header>
+
+    <div id="status">Loading…</div>
+
+    <!-- how much is tagged by supplier -->
+    <div id="coverage" hidden></div>
+
+    <!-- summary cards -->
+    <div class="grid" id="cards"></div>
+
+    <!-- ranking -->
+    <div class="card">
+      <div class="bar">
+        <h2 style="margin:0">Suppliers — click a column to sort, click a supplier to see its items</h2>
+        <span class="spacer"></span>
+        <input class="search" id="search" placeholder="Find a supplier…" />
+        <label class="chk"><input type="checkbox" id="onlyStock" /> Only suppliers with stock</label>
+        <button class="main" id="dlXlsx" disabled>⬇ Excel</button>
+        <button class="main" id="dlCsv" disabled>⬇ CSV</button>
+      </div>
+      <div class="table-wrap"><table id="supTable"></table></div>
+      <p class="note" id="rankNote"></p>
+    </div>
+
+    <footer>🔒 Team sign-in required · recalculated automatically after every upload</footer>
+  </div>
+
+  <!-- Supabase library, shared settings and the shared login gate -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="auth.js"></script>
+  <!-- SheetJS: builds the Excel download -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    // money and quantities come as exact text (::text) — rounding happens only on screen
+    const SUP_COLS = "supplier_name,sales_value_gross::text,sales_share_pct::text,profit_reported::text,cost_of_sales::text," +
+      "margin_pct_reported::text,units_sold::text,items_sold,fee_value::text,sellable_stock_cost::text,sellable_stock_retail::text," +
+      "not_sellable_cost::text,stock_days::text,dead_cost::text,very_slow_cost::text,slow_cost::text,healthy_cost::text,excess_cost::text," +
+      "dead_items,very_slow_items,slow_items,has_sales,has_stock";
+    const ITEM_COLS = "item_code,item_description,health_class,abc_class,sellable_qty::text,sellable_value_cost::text," +
+      "units_sold::text,sales_value::text,excess_value_cost::text";
+    const NO_SUP = "(no supplier)";
+
+    let meta = null, rows = [];
+    let sortKey = "sales", sortDir = -1;
+    const itemCache = {};       // supplier_name -> item rows
+    const openRows = new Set(); // supplier_names currently expanded
+
+    // ---------- formatting (display only — the database keeps exact values) ----------
+    const n = (x) => (x === null || x === undefined || x === "" ? null : Number(x));
+    const count = (x) => (n(x) === null ? "—" : n(x).toLocaleString("en-US"));
+    const egp = (x) => (n(x) === null ? "—" : n(x).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    const egpShort = (x) => {
+      const v = n(x); if (v === null) return "—";
+      if (Math.abs(v) >= 1e6) return "EGP " + (v / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2 }) + "M";
+      if (Math.abs(v) >= 1e3) return "EGP " + (v / 1e3).toLocaleString("en-US", { maximumFractionDigits: 1 }) + "K";
+      return "EGP " + v.toLocaleString("en-US", { maximumFractionDigits: 2 });
+    };
+    const qty = (x) => (n(x) === null ? "—" : n(x).toLocaleString("en-US", { maximumFractionDigits: 0 }));
+    const days = (x) => (n(x) === null ? "—" : n(x).toLocaleString("en-US", { maximumFractionDigits: 1 }));
+    const pctOf = (a, b) => (n(b) ? (100 * n(a) / n(b)).toFixed(1) + "%" : "—");
+    const pct = (f) => (n(f) === null ? "—" : (100 * n(f)).toFixed(2) + "%");
+    const day = (d) => d ? new Date(d + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—";
+    const when = (iso) => iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+    const isNamed = (r) => r.supplier_name !== NO_SUP;
+    function setStatus(msg, kind) { $("status").textContent = msg; $("status").className = kind || ""; }
+    function td(tr, text, cls) { const c = document.createElement("td"); c.textContent = text; if (cls) c.className = cls; tr.appendChild(c); return c; }
+
+    // ---------- exact sums of decimal text (no rounding in totals) ----------
+    function dec(s) {
+      if (s === null || s === undefined || s === "") return [0n, 0];
+      let t = String(s).trim(), neg = t.startsWith("-"); if (neg) t = t.slice(1);
+      if (/e/i.test(t)) t = Number(t).toFixed(12);
+      const [i, f = ""] = t.split(".");
+      const v = BigInt((i || "0") + f); return [neg ? -v : v, f.length];
+    }
+    function addDec(a, b) { const s = Math.max(a[1], b[1]); return [a[0] * 10n ** BigInt(s - a[1]) + b[0] * 10n ** BigInt(s - b[1]), s]; }
+    function decText([v, s]) {
+      const neg = v < 0n; let t = (neg ? -v : v).toString().padStart(s + 1, "0");
+      if (s) { t = t.slice(0, -s) + "." + t.slice(-s); t = t.replace(/\.?0+$/, ""); }
+      return (neg ? "-" : "") + t;
+    }
+    const sumText = (list, key) => decText(list.reduce((a, r) => addDec(a, dec(r[key])), [0n, 0]));
+
+    // ---------- loading ----------
+    async function loadAll() {
+      setStatus("Loading…");
+      const [m, s] = await Promise.all([
+        window.db.from("supplier_report_meta").select("*").maybeSingle(),
+        window.db.from("supplier_report").select(SUP_COLS).order("supplier_name").range(0, 999),
+      ]);
+      const err = m.error || s.error;
+      if (err) { console.error(err); return setStatus("⚠️ Could not load the supplier report: " + err.message, "err"); }
+      if (!m.data) return setStatus("⚠️ The supplier report has not been calculated yet. Run db/18_supplier_report.sql once.", "err");
+      meta = m.data; rows = s.data || [];
+      // more than 1,000 supplier rows: fetch the rest page by page
+      for (let from = rows.length; rows.length % 1000 === 0 && rows.length; from += 1000) {
+        const more = await window.db.from("supplier_report").select(SUP_COLS).order("supplier_name").range(from, from + 999);
+        if (more.error || !more.data.length) break;
+        rows.push(...more.data);
+      }
+      renderMeta(); renderCoverage(); renderCards(); renderTable();
+      $("dlXlsx").disabled = $("dlCsv").disabled = false;
+      setStatus(`✅ Recalculated ${when(meta.refreshed_at)}`, "ok");
+    }
+
+    // ---------- header + coverage ----------
+    function renderMeta() {
+      $("metaLine").textContent = `Stock snapshot ${day(meta.snapshot_date)} · ${count(meta.supplier_count)} named suppliers · ` +
+        `sales attributed ${pctOf(meta.sales_tagged, meta.sales_total)}`;
+    }
+
+    function renderCoverage() {
+      const box = $("coverage"); box.hidden = false; box.replaceChildren();
+      const p = (html) => { const d = document.createElement("div"); d.innerHTML = html; box.appendChild(d); };
+      const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+      const salesTagged = n(meta.sales_tagged) || 0, salesTotal = n(meta.sales_total) || 0, salesUntagged = n(meta.sales_untagged) || 0;
+      if (salesTagged <= 0) {
+        box.className = "warn";
+        p(`⚠️ Sales are <b>not yet tagged by supplier</b> — the stock and health columns already work; the sales, share and margin columns are empty.`);
+        p(`<span class="dim">Re-upload your sales with the supplier column on the <a href="sales-upload.html">Upload sales</a> page ` +
+          `(your branch files, or the chain-wide file) to see sales and margin by supplier.</span>`);
+      } else if (salesUntagged > 0.01) {
+        box.className = "warn";
+        p(`⚠️ <b>EGP ${esc(egp(meta.sales_untagged))}</b> of sales (${pctOf(salesUntagged, salesTotal)}) has <b>no supplier name</b> in the file and is shown under “${esc(NO_SUP)}”.`);
+        p(`<span class="dim">The rest, EGP ${esc(egp(meta.sales_tagged))}, is attributed to a named supplier.</span>`);
+      } else {
+        box.className = "ok";
+        p(`✅ All sales are attributed to a named supplier.`);
+      }
+      p(`<span class="dim">Sellable stock attributed to a named supplier: <b>${esc(pctOf(meta.stock_tagged, meta.stock_sellable_total))}</b> ` +
+        `(EGP ${esc(egp(meta.stock_tagged))} of ${esc(egp(meta.stock_sellable_total))}). Supplier names are never merged — each distinct name is its own row.</span>`);
+    }
+
+    // ---------- cards ----------
+    const risk = (r) => (n(r.dead_cost) || 0) + (n(r.very_slow_cost) || 0) + (n(r.slow_cost) || 0);
+    function renderCards() {
+      const S = (list, k) => list.reduce((a, r) => a + (n(r[k]) || 0), 0);
+      const named = rows.filter(isNamed);
+      const salesTotal = n(meta.sales_total) || S(rows, "sales_value_gross");
+      const stock = S(rows, "sellable_stock_cost"), riskTot = S(rows, "dead_cost") + S(rows, "very_slow_cost") + S(rows, "slow_cost");
+      const bySales = [...rows].sort((a, b) => n(b.sales_value_gross) - n(a.sales_value_gross));
+      const top = bySales[0];
+      const top5 = bySales.slice(0, 5).reduce((a, r) => a + (n(r.sales_value_gross) || 0), 0);
+      const cards = [
+        ["Suppliers", count(meta.supplier_count), `named · ${rows.length} rows incl. “${NO_SUP}”`, "var(--accent)"],
+        ["Top supplier", top ? top.supplier_name : "—", top ? `${egpShort(top.sales_value_gross)} · ${pctOf(top.sales_value_gross, salesTotal)} of sales` : "—", "var(--accent)"],
+        ["Top-5 concentration", pctOf(top5, salesTotal), "share of sales from the 5 biggest suppliers", "var(--warn)"],
+        ["Sales attributed", pctOf(meta.sales_tagged, meta.sales_total), `EGP ${egp(meta.sales_tagged)} to named suppliers`, "var(--good)"],
+        ["Sellable stock (cost)", egpShort(stock), `across ${rows.length} suppliers · snapshot ${day(meta.snapshot_date)}`, "var(--accent)"],
+        ["Stock at risk", egpShort(riskTot), `${pctOf(riskTot, stock)} of sellable stock is dead, very slow or slow`, "var(--vslow)"],
+      ];
+      $("cards").replaceChildren(...cards.map(([l, v, s, c]) => {
+        const d = document.createElement("div"); d.className = "stat"; d.style.setProperty("--c", c);
+        d.innerHTML = '<div class="label"></div><div class="value"></div><div class="sub"></div>';
+        d.children[0].textContent = l; d.children[1].textContent = v; d.children[2].textContent = s;
+        return d;
+      }));
+    }
+
+    // ---------- ranking table ----------
+    const COLS = [
+      // key, header, value for sorting, cell text, css class
+      ["name",   "Supplier",        (r) => r.supplier_name,            (r) => r.supplier_name],
+      ["sales",  "Sales (EGP)",     (r) => n(r.sales_value_gross),     (r) => r.has_sales ? egp(r.sales_value_gross) : "—", "num"],
+      ["share",  "Share",           (r) => n(r.sales_value_gross),     (r) => r.has_sales ? pct(r.sales_share_pct) : "—", "num"],
+      ["profit", "Profit* (EGP)",   (r) => n(r.profit_reported),       (r) => r.has_sales ? egp(r.profit_reported) : "—", "num"],
+      ["margin", "Margin*",         (r) => n(r.margin_pct_reported),   (r) => pct(r.margin_pct_reported), "num"],
+      ["units",  "Units sold",      (r) => n(r.units_sold),            (r) => r.has_sales ? qty(r.units_sold) : "—", "num"],
+      ["items",  "Items sold",      (r) => n(r.items_sold),            (r) => n(r.items_sold) ? count(r.items_sold) : "—", "num"],
+      ["stock",  "Sellable stock",  (r) => n(r.sellable_stock_cost),   (r) => egp(r.sellable_stock_cost), "num"],
+      ["sdays",  "Days of stock",   (r) => n(r.stock_days),            (r) => days(r.stock_days), "num"],
+      ["dead",   "Dead",            (r) => n(r.dead_cost),             (r) => egp(r.dead_cost), "num"],
+      ["vslow",  "Very slow",       (r) => n(r.very_slow_cost),        (r) => egp(r.very_slow_cost), "num"],
+      ["slow",   "Slow",            (r) => n(r.slow_cost),             (r) => egp(r.slow_cost), "num"],
+      ["risk",   "At risk",         (r) => (n(r.sellable_stock_cost) ? risk(r) / n(r.sellable_stock_cost) : null), null, "num"],
+      ["excess", "Excess",          (r) => n(r.excess_cost),           (r) => egp(r.excess_cost), "num"],
+    ];
+
+    function visibleRows() {
+      const q = ($("search").value || "").trim().toLowerCase();
+      let list = $("onlyStock").checked ? rows.filter((r) => r.has_stock) : rows.slice();
+      if (q) list = list.filter((r) => r.supplier_name.toLowerCase().includes(q));
+      const col = COLS.find((c) => c[0] === sortKey);
+      return list.sort((a, b) => {
+        const x = col[2](a), y = col[2](b);
+        if (x === y) return 0;
+        if (x === null || x === undefined) return 1;
+        if (y === null || y === undefined) return -1;
+        return (typeof x === "string" ? x.localeCompare(y) : x - y) * sortDir;
+      });
+    }
+
+    function renderTable() {
+      const list = visibleRows();
+      const head = document.createElement("tr");
+      const h0 = document.createElement("th"); head.appendChild(h0);              // caret column
+      for (const [key, label, , , cls] of COLS) {
+        const h = document.createElement("th");
+        h.textContent = label + (key === sortKey ? (sortDir < 0 ? " ▼" : " ▲") : "");
+        h.className = "sort" + (cls ? " " + cls : "") + (key === sortKey ? " on" : "");
+        h.addEventListener("click", () => {
+          if (sortKey === key) sortDir = -sortDir;
+          else { sortKey = key; sortDir = key === "name" ? 1 : -1; }
+          renderTable();
+        });
+        head.appendChild(h);
+      }
+      const out = [head];
+      for (const r of list) {
+        const open = openRows.has(r.supplier_name);
+        const tr = document.createElement("tr"); tr.className = "click" + (open ? " open" : "");
+        tr.title = `Show ${r.supplier_name}'s items`;
+        tr.addEventListener("click", () => toggleItems(r.supplier_name));
+        const caret = td(tr, open ? "▾" : "▸", "caret");
+        for (const [key, , , text, cls] of COLS) {
+          if (key === "risk") {
+            const c = td(tr, pctOf(risk(r), r.sellable_stock_cost), "num");
+            const f = n(r.sellable_stock_cost) ? Math.min(1, risk(r) / n(r.sellable_stock_cost)) : 0;
+            const b = document.createElement("span"); b.className = "riskbar"; b.innerHTML = "<i></i>"; b.firstChild.style.width = (100 * f).toFixed(0) + "%";
+            c.appendChild(b);
+            c.title = `${count(r.dead_items)} dead · ${count(r.very_slow_items)} very slow · ${count(r.slow_items)} slow items`;
+          } else {
+            const c = td(tr, text(r), cls);
+            if (key === "name") { c.dir = "auto"; if (!isNamed(r)) c.className = "untagged"; }
+            if (key === "dead") c.title = `${count(r.dead_items)} items`;
+            if (key === "vslow") c.title = `${count(r.very_slow_items)} items`;
+            if (key === "slow") c.title = `${count(r.slow_items)} items`;
+          }
+        }
+        out.push(tr);
+        if (open) out.push(itemRow(r.supplier_name));
+      }
+      // total row (exact sums; ratios recalculated from the totals)
+      const T = {}; ["sales_value_gross", "profit_reported", "sellable_stock_cost", "dead_cost", "very_slow_cost", "slow_cost", "excess_cost"]
+        .forEach((k) => { T[k] = sumText(list, k); });
+      const tr = document.createElement("tr"); tr.className = "total";
+      const sales = n(T.sales_value_gross), profit = n(T.profit_reported);
+      const salesTotal = n(meta.sales_total) || rows.reduce((a, r) => a + (n(r.sales_value_gross) || 0), 0);
+      const cells = {
+        name: list.length === rows.length ? "All suppliers" : `${list.length} shown`,
+        sales: egp(T.sales_value_gross), share: pctOf(sales, salesTotal), profit: egp(T.profit_reported),
+        margin: sales ? (100 * profit / sales).toFixed(2) + "%" : "—", units: "", items: "",
+        stock: egp(T.sellable_stock_cost), sdays: "",
+        dead: egp(T.dead_cost), vslow: egp(T.very_slow_cost), slow: egp(T.slow_cost),
+        risk: pctOf(n(T.dead_cost) + n(T.very_slow_cost) + n(T.slow_cost), T.sellable_stock_cost), excess: egp(T.excess_cost),
+      };
+      td(tr, "");
+      for (const [key, , , , cls] of COLS) td(tr, cells[key], cls);
+      out.push(tr);
+      $("supTable").replaceChildren(...out);
+
+      $("rankNote").textContent =
+        "* Profit and margin are exactly as SofTech reports them: sales include VAT on taxable (non-medicine) items, so this margin is not net of VAT. " +
+        "Days of stock = sellable stock at cost ÷ (sales − profit) per day. Dead / very slow / slow / excess use the Stock health classification applied to the stock each supplier holds; " +
+        "their item COUNTS are that supplier's own items (an item held by two suppliers counts for each). Sales include service/fee lines; units and items sold exclude them.";
+    }
+
+    // ---------- item drill-down ----------
+    function itemRow(name) {
+      const tr = document.createElement("tr");
+      const cell = document.createElement("td"); cell.colSpan = COLS.length + 1;
+      const panel = document.createElement("div"); panel.className = "subpanel";
+      cell.appendChild(panel); tr.appendChild(cell);
+      const items = itemCache[name];
+      if (!items) { panel.textContent = "Loading items…"; }
+      else if (!items.length) { panel.innerHTML = '<p class="muted">No sellable stock items for this supplier.</p>'; }
+      else {
+        const order = { DEAD: 0, VERY_SLOW: 1, SLOW: 2, LOW_COVER: 3, OUT_OF_STOCK: 4, HEALTHY: 5 };
+        const sorted = [...items].sort((a, b) => (order[a.health_class] ?? 9) - (order[b.health_class] ?? 9)
+          || (n(b.sellable_value_cost) || 0) - (n(a.sellable_value_cost) || 0));
+        const p = document.createElement("p"); p.className = "muted";
+        p.textContent = `${items.length} item(s) in ${name}'s sellable stock — dead / slow first.`;
+        panel.appendChild(p);
+        const t = document.createElement("table"); t.className = "mini";
+        const hr = document.createElement("tr");
+        ["Item", "Code", "Class", "ABC", "Sellable qty", "Sellable cost (EGP)", "Excess (EGP)"].forEach((h, i) => {
+          const th = document.createElement("th"); th.textContent = h; if (i >= 4) th.className = "num"; hr.appendChild(th);
+        });
+        const rowsOut = [hr];
+        for (const it of sorted) {
+          const r2 = document.createElement("tr");
+          const c0 = td(r2, it.item_description || it.item_code); c0.dir = "auto";
+          td(r2, it.item_code, "dim");
+          const cc = document.createElement("td"); const sp = document.createElement("span");
+          sp.className = "pill h-" + it.health_class; sp.textContent = (it.health_class || "").replace("_", " ").toLowerCase();
+          cc.appendChild(sp); r2.appendChild(cc);
+          td(r2, it.abc_class || "—");
+          td(r2, qty(it.sellable_qty), "num");
+          td(r2, egp(it.sellable_value_cost), "num");
+          td(r2, egp(it.excess_value_cost), "num");
+          rowsOut.push(r2);
+        }
+        t.replaceChildren(...rowsOut); panel.appendChild(t);
+      }
+      return tr;
+    }
+
+    async function fetchItems(name) {
+      // page through: the API returns at most 1,000 rows per request
+      const out = [];
+      for (let from = 0; ; from += 1000) {
+        const res = await window.db.from("supplier_report_item").select(ITEM_COLS).eq("supplier_name", name).order("item_code").range(from, from + 999);
+        if (res.error) { console.error(res.error); return out; }
+        out.push(...(res.data || []));
+        if (!res.data || res.data.length < 1000) break;
+      }
+      return out;
+    }
+    async function toggleItems(name) {
+      if (openRows.has(name)) { openRows.delete(name); renderTable(); return; }
+      openRows.add(name); renderTable();
+      if (!itemCache[name]) {
+        itemCache[name] = await fetchItems(name);
+        if (openRows.has(name)) renderTable();
+      }
+    }
+
+    // ---------- downloads ----------
+    function supplierRows() {
+      return visibleRows().map((x) => ({
+        "Supplier": x.supplier_name,
+        "Sales incl. VAT (EGP)": x.has_sales ? (x.sales_value_gross ?? "") : "",
+        "Share of sales (%)": x.sales_share_pct === null || x.sales_share_pct === undefined ? "" : (100 * Number(x.sales_share_pct)).toFixed(4),
+        "Profit as reported (EGP)": x.has_sales ? (x.profit_reported ?? "") : "",
+        "Margin as reported (%)": x.margin_pct_reported === null || x.margin_pct_reported === undefined ? "" : (100 * Number(x.margin_pct_reported)).toFixed(4),
+        "Sales minus profit (EGP)": x.has_sales ? (x.cost_of_sales ?? "") : "",
+        "Units sold (excl. fee lines)": x.has_sales ? (x.units_sold ?? "") : "",
+        "Items sold": x.items_sold ?? 0,
+        "Fee / service lines (EGP)": x.fee_value ?? "",
+        "Sellable stock at cost (EGP)": x.sellable_stock_cost ?? "",
+        "Sellable stock at selling price (EGP)": x.sellable_stock_retail ?? "",
+        "Not-sellable stock at cost (EGP)": x.not_sellable_cost ?? "",
+        "Days of stock": x.stock_days === null || x.stock_days === undefined ? "" : Number(x.stock_days).toFixed(1),
+        "Dead stock (EGP)": x.dead_cost ?? "", "Dead items": x.dead_items ?? 0,
+        "Very slow stock (EGP)": x.very_slow_cost ?? "", "Very slow items": x.very_slow_items ?? 0,
+        "Slow stock (EGP)": x.slow_cost ?? "", "Slow items": x.slow_items ?? 0,
+        "Healthy stock (EGP)": x.healthy_cost ?? "",
+        "Excess stock (EGP)": x.excess_cost ?? "",
+      }));
+    }
+    function itemRowsAll() {
+      const out = [];
+      for (const r of visibleRows()) {
+        const items = itemCache[r.supplier_name];
+        if (!items) continue;        // only suppliers whose items have been opened/loaded
+        for (const it of items) out.push({
+          "Supplier": r.supplier_name, "Item code": it.item_code, "Item": it.item_description || it.item_code,
+          "Health class": it.health_class, "ABC": it.abc_class || "",
+          "Sellable qty": it.sellable_qty ?? "", "Sellable cost (EGP)": it.sellable_value_cost ?? "",
+          "Item units sold (chain)": it.units_sold ?? "", "Item sales (chain, EGP)": it.sales_value ?? "",
+          "Excess (EGP)": it.excess_value_cost ?? "",
+        });
+      }
+      return out;
+    }
+    const fileName = (ext) => `bloom_supplier_report_${meta ? meta.snapshot_date : ""}.${ext}`;
+    function toCsv(list) {
+      if (!list.length) return "";
+      const cols = Object.keys(list[0]);
+      const q = (v) => { const s = String(v ?? ""); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+      return "﻿" + [cols.map(q).join(","), ...list.map((x) => cols.map((c) => q(x[c])).join(","))].join("\r\n") + "\r\n";
+    }
+    function downloadCsv() {
+      const blob = new Blob([toCsv(supplierRows())], { type: "text/csv;charset=utf-8" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = fileName("csv"); a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }
+    const TEXT_COLS = ["Supplier", "Item code", "Item", "Health class", "ABC"];
+    function sheet(list) {
+      if (!list.length) return XLSX.utils.aoa_to_sheet([["(nothing to show)"]]);
+      const out = list.map((x) => { const o = { ...x }; for (const c of Object.keys(o)) if (!TEXT_COLS.includes(c)) o[c] = o[c] === "" ? null : Number(o[c]); return o; });
+      const ws = XLSX.utils.json_to_sheet(out);
+      ws["!cols"] = Object.keys(out[0] || {}).map((c) => ({ wch: Math.max(10, Math.min(40, c.length + 2)) }));
+      return ws;
+    }
+    function downloadXlsx() {
+      if (!window.XLSX) { alert("The Excel library did not load — use the CSV download instead."); return; }
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, sheet(supplierRows()), "Suppliers");
+      const items = itemRowsAll();
+      if (items.length) XLSX.utils.book_append_sheet(wb, sheet(items), "Supplier items");
+      XLSX.writeFile(wb, fileName("xlsx"));
+    }
+
+    // ---------- events ----------
+    let searchTimer = null;
+    $("search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(renderTable, 150); });
+    $("onlyStock").addEventListener("change", renderTable);
+    $("dlCsv").addEventListener("click", downloadCsv);
+    $("dlXlsx").addEventListener("click", downloadXlsx);
+    BloomAuth.onReady(loadAll);
+  </script>
+</body>
+</html>

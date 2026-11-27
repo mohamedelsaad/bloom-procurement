@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bloom — Sales Trends &amp; YoY</title>
+
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --text: #e2e8f0; --muted: #94a3b8;
+      --accent: #38bdf8; --y25: #a78bfa; --y26: #38bdf8;
+      --good: #34d399; --bad: #f87171; --warn: #fbbf24; --line: #334155;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg); color: var(--text); min-height: 100vh; padding: 32px 16px; }
+    .wrap { max-width: 1200px; margin: 0 auto; }
+    a { color: var(--accent); }
+    .nav { display: flex; flex-wrap: wrap; gap: 18px; margin-bottom: 12px; }
+    .nav a { text-decoration: none; }
+    header { text-align: center; margin-bottom: 8px; }
+    h1 { font-size: 1.8rem; margin: 0 0 4px; }
+    .subtitle { color: var(--muted); margin: 0; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin-top: 16px; }
+    #status { margin-top: 16px; padding: 10px 16px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); text-align: center; }
+    #status.ok { border-color: var(--good); color: var(--good); }
+    #status.err { border-color: var(--bad); color: #fca5a5; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    .tab { background: #0b1222; color: var(--muted); border: 1px solid var(--line); border-radius: 999px;
+      padding: 8px 16px; cursor: pointer; font-size: 0.9rem; font-weight: 600; }
+    .tab.active { background: var(--accent); color: #06283d; border-color: var(--accent); }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-top: 4px; }
+    button { background: var(--accent); color: #06283d; border: none; padding: 9px 16px; border-radius: 9px; font-weight: 600; cursor: pointer; font-size: 0.88rem; }
+    button.plain { background: none; color: var(--muted); border: 1px solid var(--line); }
+    button:hover { filter: brightness(1.08); }
+    .table-wrap { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+    th, td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; white-space: nowrap; }
+    th { color: var(--muted); font-weight: 600; cursor: pointer; }
+    th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
+    .y25 { color: var(--y25); } .y26 { color: var(--y26); }
+    .up { color: var(--good); } .down { color: var(--bad); } .flat { color: var(--muted); }
+    .dim { color: var(--muted); } .pill { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 0.72rem; border: 1px solid var(--line); }
+    .bar-cell { min-width: 120px; }
+    .bar { height: 9px; border-radius: 999px; background: linear-gradient(90deg, var(--accent), #818cf8); }
+    .cmp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 8px; }
+    .panel { background: #0b1222; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+    .panel h3 { margin: 0 0 8px; font-size: 1rem; }
+    .kv { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px dashed var(--line); font-size: 0.9rem; }
+    .kv:last-child { border-bottom: none; }
+    .big { font-size: 1.5rem; font-weight: 700; }
+    .note { color: var(--muted); font-size: 0.85rem; margin: 10px 0 0; }
+    .picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; margin-top: 8px; max-height: 180px; overflow-y: auto; }
+    .picker label { display: flex; gap: 6px; align-items: center; font-size: 0.85rem; background: #0b1222; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; cursor: pointer; }
+    .quick { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .quick button { font-size: 0.8rem; padding: 6px 10px; }
+    .hidden { display: none; }
+    footer { text-align: center; color: var(--muted); font-size: 0.8rem; margin-top: 30px; }
+    @media (max-width: 680px) { .cmp-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap" data-protected hidden>
+    <div class="nav">
+      <a href="index.html">← Dashboard</a>
+      <a href="sales-upload.html">🧾 Upload sales</a>
+      <a href="history-upload.html">🗓️ Upload 2025</a>
+      <a href="stock-health.html">📉 Stock health</a>
+      <a href="branches.html">🏬 Branch report</a>
+      <a href="suppliers.html">🏭 Suppliers</a>
+      <a href="purchases.html">🛒 Purchases</a>
+    </div>
+    <header>
+      <h1>📈 Sales Trends &amp; YoY</h1>
+      <p class="subtitle">Month, quarter, year (like-for-like) and custom-period comparisons — 2026 live vs 2025 history</p>
+    </header>
+
+    <div id="status">Loading…</div>
+
+    <div id="main" class="hidden">
+      <div class="tabs">
+        <div class="tab active" data-mode="months">📅 Months</div>
+        <div class="tab" data-mode="quarters">🗓️ Quarters</div>
+        <div class="tab" data-mode="year">📆 Year (YTD)</div>
+        <div class="tab" data-mode="custom">🎛️ Custom</div>
+      </div>
+
+      <div class="card">
+        <div class="toolbar">
+          <div id="modeTitle" style="font-weight:600"></div>
+          <div class="row">
+            <button class="plain" id="csvBtn" type="button">⬇ CSV</button>
+            <button id="xlsxBtn" type="button">⬇ Excel</button>
+          </div>
+        </div>
+        <div id="view"></div>
+        <p class="note" id="footNote"></p>
+      </div>
+    </div>
+
+    <footer>🔒 Team sign-in required · sales &amp; profit are summed with exact decimals (zero rounding); margins and % changes are shown rounded · 2025 is isolated history, used only here for comparison</footer>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="auth.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="softech-parser.js"></script>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const S = window.SofTech;
+    let monthly = [];      // [{month_id, year, month_no, quarter, sales(txt), profit(txt), units(txt), branches}]
+    let meta = [];         // [{year, min_month, max_month, months_present, sales(txt), profit(txt)}]
+    let mode = "months";
+    let customA = new Set(), customB = new Set();
+    let lastRows = [], lastHead = [];   // what the exporters write
+
+    // ---------- exact-money helpers ----------
+    const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    const mLabel = (y, mo) => `${MONTHS[mo - 1]} ${y}`;
+    const money = (d) => { const [i, f = ""] = S.toGrouped(d).split("."); return i + "." + f.padEnd(2, "0"); };
+    const qtyFmt = (d) => S.toGrouped(d);
+    const num = (d) => typeof d === "object" ? Number(S.toPlain(d)) : Number(d);   // accepts a dec object or exact text
+    const pct = (cur, base) => { const b = num(base); return b === 0 ? null : (num(cur) - b) / b * 100; };
+    const marginPct = (sales, profit) => { const s = num(sales); return s === 0 ? null : num(profit) / s * 100; };
+    const fmtPct = (p) => p === null ? "—" : (p >= 0 ? "+" : "") + p.toFixed(1) + "%";
+    const fmtPts = (p) => p === null ? "—" : (p >= 0 ? "+" : "") + p.toFixed(1) + " pts";
+    const cls = (p) => p === null ? "flat" : p > 0.0001 ? "up" : p < -0.0001 ? "down" : "flat";
+    function setStatus(m, k) { $("status").textContent = m; $("status").className = k || ""; }
+
+    // sum a list of monthly rows -> exact {sales, profit, units} decimals
+    function sumSet(rows) {
+      let sales = S.ZERO, profit = S.ZERO, units = S.ZERO;
+      for (const r of rows) { sales = S.add(sales, S.dec(r.sales)); profit = S.add(profit, S.dec(r.profit)); units = S.add(units, S.dec(r.units)); }
+      return { sales, profit, units };
+    }
+    const money2 = (dec) => money(dec);   // alias for clarity
+
+    async function load() {
+      const cols = "month_id,year,month_no,quarter,sales_value_gross::text,profit_reported::text,units::text,branches";
+      const [m, mt] = await Promise.all([
+        window.db.from("sales_monthly").select(cols).order("month_id"),
+        window.db.from("sales_trends_meta").select("year,min_month,max_month,months_present,sales_value_gross::text,profit_reported::text,refreshed_at").order("year"),
+      ]);
+      if (m.error) { setStatus("⚠️ Could not load trends: " + m.error.message, "err"); return false; }
+      monthly = (m.data || []).map((r) => ({ month_id: r.month_id, year: r.year, month_no: r.month_no, quarter: r.quarter,
+        sales: r.sales_value_gross, profit: r.profit_reported, units: r.units, branches: r.branches }));
+      meta = (mt.data || []).map((r) => ({ year: r.year, min_month: r.min_month, max_month: r.max_month,
+        months_present: r.months_present, sales: r.sales_value_gross, profit: r.profit_reported }));
+      if (!monthly.length) { setStatus("No sales loaded yet. Upload sales (and 2025 history) to see trends.", "err"); return false; }
+      const years = [...new Set(monthly.map((r) => r.year))].sort();
+      setStatus(`Loaded ${monthly.length} month(s) across ${years.join(" & ")}`, "ok");
+      // default custom: Period A = all 2026, Period B = all 2025 (or the other year present)
+      const hi = Math.max(...years), lo = Math.min(...years);
+      customA = new Set(monthly.filter((r) => r.year === hi).map((r) => r.month_id));
+      customB = new Set(monthly.filter((r) => r.year === lo).map((r) => r.month_id));
+      return true;
+    }
+
+    // ---------- the four views ----------
+    function render() {
+      document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.mode === mode));
+      const v = $("view"); v.replaceChildren();
+      if (mode === "months") renderMonths(v);
+      else if (mode === "quarters") renderQuarters(v);
+      else if (mode === "year") renderYear(v);
+      else renderCustom(v);
+    }
+
+    // helper: build a sortable data table; sets lastRows/lastHead for export
+    function dataTable(parent, head, rows, { numCols = [], totalRow = null, bars = null } = {}) {
+      lastHead = head.slice(); lastRows = rows.map((r) => r.cells.map((c) => c.x));
+      const t = document.createElement("table");
+      const h = document.createElement("tr");
+      head.forEach((label, i) => { const th = document.createElement("th"); th.textContent = label; if (numCols.includes(i)) th.className = "num"; h.appendChild(th); });
+      t.appendChild(h);
+      const maxBar = bars != null ? Math.max(1, ...rows.map((r) => Math.abs(num(r.cells[bars].d || S.ZERO)))) : 0;
+      rows.forEach((r) => {
+        const tr = document.createElement("tr");
+        r.cells.forEach((c, i) => {
+          const td = document.createElement("td");
+          if (numCols.includes(i)) td.className = "num";
+          if (c.cls) td.classList.add(c.cls);
+          if (c.html) td.innerHTML = c.html; else td.textContent = c.x;
+          if (bars === i && c.d) { td.className = "bar-cell"; const b = document.createElement("div"); b.className = "bar";
+            b.style.width = Math.max(2, Math.round(num(c.d) / maxBar * 100)) + "%"; td.appendChild(b); td.title = c.x; }
+          tr.appendChild(td);
+        });
+        parent && tr;
+        t.appendChild(tr);
+      });
+      if (totalRow) {
+        const tr = document.createElement("tr"); tr.className = "total";
+        totalRow.forEach((c, i) => { const td = document.createElement("td"); if (numCols.includes(i)) td.className = "num"; td.textContent = c; tr.appendChild(td); });
+        t.appendChild(tr);
+        lastRows.push(totalRow);
+      }
+      const wrap = document.createElement("div"); wrap.className = "table-wrap"; wrap.appendChild(t); parent.appendChild(wrap);
+    }
+
+    function renderMonths(v) {
+      $("modeTitle").textContent = "Every month — sales, margin, month-on-month and year-on-year";
+      const rows = [];
+      const byId = Object.fromEntries(monthly.map((r) => [r.month_id, r]));
+      monthly.forEach((r) => {
+        const prev = byId[r.year * 100 + (r.month_no - 1)];               // previous calendar month, same year
+        const yoyBase = byId[(r.year - 1) * 100 + r.month_no];            // same month, previous year
+        const mom = prev ? pct(r.sales, prev.sales) : null;
+        const yoy = yoyBase ? pct(r.sales, yoyBase.sales) : null;
+        const mar = marginPct(r.sales, r.profit);
+        rows.push({ cells: [
+          { x: mLabel(r.year, r.month_no), cls: r.year === 2025 ? "y25" : "y26" },
+          { x: money(S.dec(r.sales)), d: S.dec(r.sales) },
+          { x: money(S.dec(r.profit)) },
+          { x: mar === null ? "—" : mar.toFixed(1) + "%" },
+          { x: qtyFmt(S.dec(r.units)) },
+          { x: fmtPct(mom), cls: cls(mom) },
+          { x: fmtPct(yoy), cls: cls(yoy) },
+        ] });
+      });
+      dataTable(v, ["Month", "Sales (EGP)", "Profit (EGP)", "Margin", "Units", "MoM Δ", "YoY Δ"], rows, { numCols: [1, 2, 3, 4, 5, 6], bars: 1 });
+      $("footNote").textContent = "MoM Δ = sales vs the previous month of the same year. YoY Δ = same month vs the previous year (shown once 2025 and 2026 share a month).";
+    }
+
+    function renderQuarters(v) {
+      $("modeTitle").textContent = "Quarters — quarter-on-quarter and same-quarter year-on-year";
+      const groups = {};
+      monthly.forEach((r) => { const k = r.year * 10 + r.quarter; (groups[k] = groups[k] || { year: r.year, q: r.quarter, rows: [] }).rows.push(r); });
+      const keys = Object.keys(groups).map(Number).sort((a, b) => a - b);
+      const agg = Object.fromEntries(keys.map((k) => [k, { ...groups[k], ...sumSet(groups[k].rows) }]));
+      const rows = keys.map((k) => {
+        const g = agg[k];
+        const prev = agg[g.year * 10 + (g.q - 1)];
+        const yoyBase = agg[(g.year - 1) * 10 + g.q];
+        const qoq = prev ? pct(g.sales, prev.sales) : null;
+        const yoy = yoyBase ? pct(g.sales, yoyBase.sales) : null;
+        const mar = marginPct(g.sales, g.profit);
+        return { cells: [
+          { x: `Q${g.q} ${g.year}`, cls: g.year === 2025 ? "y25" : "y26" },
+          { x: money(g.sales), d: g.sales },
+          { x: money(g.profit) },
+          { x: mar === null ? "—" : mar.toFixed(1) + "%" },
+          { x: qtyFmt(g.units) },
+          { x: fmtPct(qoq), cls: cls(qoq) },
+          { x: fmtPct(yoy), cls: cls(yoy) },
+        ] };
+      });
+      dataTable(v, ["Quarter", "Sales (EGP)", "Profit (EGP)", "Margin", "Units", "QoQ Δ", "YoY Δ"], rows, { numCols: [1, 2, 3, 4, 5, 6], bars: 1 });
+      $("footNote").textContent = "QoQ Δ = vs the previous quarter of the same year. YoY Δ = same quarter vs the previous year.";
+    }
+
+    function compareBlock(parent, title, aLabel, bLabel, A, B) {
+      // A = current (e.g. 2026), B = base (e.g. 2025); each {sales,profit,units} decimals
+      const marA = marginPct(S.toPlain(A.sales), S.toPlain(A.profit)), marB = marginPct(S.toPlain(B.sales), S.toPlain(B.profit));
+      const line = (label, aVal, bVal, dDec, p, extra) => {
+        const row = document.createElement("div"); row.className = "kv";
+        row.innerHTML = `<span>${label}</span><span><span class="y25">${bVal}</span> → <span class="y26">${aVal}</span> ` +
+          `<span class="${cls(p)}">${extra !== undefined ? extra : (dDec !== null ? (num(dDec) >= 0 ? "+" : "") + (label.startsWith("Margin") ? "" : "") : "")}${dDec !== null && !label.startsWith("Margin") ? money(dDec) + " " : ""}${fmtPct(p)}</span></span>`;
+        return row;
+      };
+      const card = document.createElement("div"); card.className = "panel";
+      card.innerHTML = `<h3>${title}</h3>`;
+      card.appendChild(line("Sales", money(A.sales), money(B.sales), S.sub(A.sales, B.sales), pct(A.sales, B.sales)));
+      card.appendChild(line("Profit", money(A.profit), money(B.profit), S.sub(A.profit, B.profit), pct(A.profit, B.profit)));
+      // margin: percentage-points, not a money delta
+      const marRow = document.createElement("div"); marRow.className = "kv";
+      const dPts = (marA === null || marB === null) ? null : marA - marB;
+      marRow.innerHTML = `<span>Margin</span><span><span class="y25">${marB === null ? "—" : marB.toFixed(1) + "%"}</span> → <span class="y26">${marA === null ? "—" : marA.toFixed(1) + "%"}</span> <span class="${cls(dPts)}">${fmtPts(dPts)}</span></span>`;
+      card.appendChild(marRow);
+      card.appendChild(line("Units", qtyFmt(A.units), qtyFmt(B.units), S.sub(A.units, B.units), pct(A.units, B.units)));
+      parent.appendChild(card);
+      return { aLabel, bLabel };
+    }
+
+    function renderYear(v) {
+      $("modeTitle").textContent = "Year to date — like-for-like (same months, both years)";
+      const years = [...new Set(monthly.map((r) => r.year))].sort();
+      const hi = Math.max(...years), lo = Math.min(...years);
+      const hiRows = monthly.filter((r) => r.year === hi);
+      const monthsPresent = new Set(hiRows.map((r) => r.month_no));
+      const loLfL = monthly.filter((r) => r.year === lo && monthsPresent.has(r.month_no));
+      const A = sumSet(hiRows), B = sumSet(loLfL);
+      const monthsLabel = [...monthsPresent].sort((a, b) => a - b).map((m) => MONTHS[m - 1]);
+      const span = monthsLabel.length ? `${monthsLabel[0]}–${monthsLabel[monthsLabel.length - 1]}` : "—";
+
+      const grid = document.createElement("div"); grid.className = "cmp-grid";
+      compareBlock(grid, `Like-for-like YTD (${span})`, String(hi), String(lo), A, B);
+
+      // context panel: full-year 2025 vs the 2026 YTD
+      const full25 = sumSet(monthly.filter((r) => r.year === lo));
+      const ctx = document.createElement("div"); ctx.className = "panel";
+      ctx.innerHTML = `<h3>Context — full-year ${lo}</h3>`;
+      const row = (label, val) => { const d = document.createElement("div"); d.className = "kv"; d.innerHTML = `<span>${label}</span><span>${val}</span>`; return d; };
+      ctx.appendChild(row(`${lo} sales (all ${meta.find((x) => x.year === lo) ? meta.find((x) => x.year === lo).months_present : "?"} months)`, "EGP " + money(full25.sales)));
+      ctx.appendChild(row(`${lo} profit`, "EGP " + money(full25.profit)));
+      ctx.appendChild(row(`${hi} YTD covers`, span === "—" ? "—" : `${monthsLabel.length} month(s): ${span}`));
+      const shareP = pct(A.sales, full25.sales);
+      ctx.appendChild(row(`${hi} YTD vs full ${lo}`, `<span class="${cls(shareP)}">${fmtPct(shareP)}</span>`));
+      grid.appendChild(ctx);
+      v.appendChild(grid);
+
+      // export rows for this view
+      lastHead = ["Metric", `${lo} (like-for-like)`, `${hi} (like-for-like)`, "Δ", "Δ%"];
+      lastRows = [
+        ["Sales", money(B.sales), money(A.sales), money(S.sub(A.sales, B.sales)), fmtPct(pct(A.sales, B.sales))],
+        ["Profit", money(B.profit), money(A.profit), money(S.sub(A.profit, B.profit)), fmtPct(pct(A.profit, B.profit))],
+        ["Units", qtyFmt(B.units), qtyFmt(A.units), qtyFmt(S.sub(A.units, B.units)), fmtPct(pct(A.units, B.units))],
+        [`Full-year ${lo} sales (context)`, money(full25.sales), "", "", ""],
+      ];
+      $("footNote").textContent = `Like-for-like compares the ${monthsLabel.length} month(s) ${hi} has (${span}) against the SAME months of ${lo}. ` +
+        `When ${hi} is complete this automatically becomes full-year vs full-year.`;
+    }
+
+    function renderCustom(v) {
+      $("modeTitle").textContent = "Custom — pick any months for Period A vs Period B";
+      const wrap = document.createElement("div");
+      // two pickers
+      const mk = (title, set, color) => {
+        const box = document.createElement("div"); box.className = "panel";
+        box.innerHTML = `<h3 class="${color}">${title}</h3>`;
+        const quick = document.createElement("div"); quick.className = "quick";
+        [...new Set(monthly.map((r) => r.year))].sort().forEach((y) => {
+          const b = document.createElement("button"); b.className = "plain"; b.textContent = "All " + y;
+          b.onclick = () => { monthly.filter((r) => r.year === y).forEach((r) => set.add(r.month_id)); render(); };
+          quick.appendChild(b);
+        });
+        const cl = document.createElement("button"); cl.className = "plain"; cl.textContent = "Clear"; cl.onclick = () => { set.clear(); render(); };
+        quick.appendChild(cl);
+        box.appendChild(quick);
+        const pick = document.createElement("div"); pick.className = "picker";
+        monthly.forEach((r) => {
+          const lab = document.createElement("label");
+          const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = set.has(r.month_id);
+          cb.onchange = () => { cb.checked ? set.add(r.month_id) : set.delete(r.month_id); render(); };
+          lab.appendChild(cb); const sp = document.createElement("span"); sp.textContent = mLabel(r.year, r.month_no); sp.className = r.year === 2025 ? "y25" : "y26"; lab.appendChild(sp);
+          pick.appendChild(lab);
+        });
+        box.appendChild(pick); return box;
+      };
+      const grid = document.createElement("div"); grid.className = "cmp-grid";
+      grid.appendChild(mk("Period A", customA, "y26"));
+      grid.appendChild(mk("Period B", customB, "y25"));
+      wrap.appendChild(grid);
+
+      const A = sumSet(monthly.filter((r) => customA.has(r.month_id)));
+      const B = sumSet(monthly.filter((r) => customB.has(r.month_id)));
+      const resGrid = document.createElement("div"); resGrid.className = "cmp-grid"; resGrid.style.marginTop = "14px";
+      compareBlock(resGrid, `Period A vs Period B (${customA.size} vs ${customB.size} month(s))`, "A", "B", A, B);
+      const empty = document.createElement("div"); empty.className = "panel dim";
+      empty.innerHTML = (customA.size && customB.size) ? "<h3>Ready</h3>Tick months above to change the comparison." : "<h3>Pick months</h3>Choose at least one month in each period.";
+      resGrid.appendChild(empty);
+      wrap.appendChild(resGrid);
+      v.appendChild(wrap);
+
+      lastHead = ["Metric", "Period B", "Period A", "Δ", "Δ%"];
+      lastRows = [
+        ["Sales", money(B.sales), money(A.sales), money(S.sub(A.sales, B.sales)), fmtPct(pct(A.sales, B.sales))],
+        ["Profit", money(B.profit), money(A.profit), money(S.sub(A.profit, B.profit)), fmtPct(pct(A.profit, B.profit))],
+        ["Units", qtyFmt(B.units), qtyFmt(A.units), qtyFmt(S.sub(A.units, B.units)), fmtPct(pct(A.units, B.units))],
+      ];
+      $("footNote").textContent = "Period A and Period B can each be any set of months, from either year. Sales, profit and units are summed exactly; margin and % are shown rounded.";
+    }
+
+    // ---------- exports ----------
+    function exportCSV() {
+      const esc = (s) => /[",\n]/.test(s) ? '"' + String(s).replace(/"/g, '""') + '"' : String(s);
+      const lines = [lastHead.map(esc).join(","), ...lastRows.map((r) => r.map(esc).join(","))];
+      const blob = new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
+      downloadBlob(blob, `bloom-trends-${mode}.csv`);
+    }
+    function exportXLSX() {
+      if (!window.XLSX) { alert("The Excel library did not load. Use CSV, or reload the page."); return; }
+      const ws = XLSX.utils.aoa_to_sheet([lastHead, ...lastRows]);
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Trends");
+      XLSX.writeFile(wb, `bloom-trends-${mode}.xlsx`);
+    }
+    function downloadBlob(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+
+    // ---------- events ----------
+    document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => { mode = t.dataset.mode; render(); }));
+    $("csvBtn").addEventListener("click", exportCSV);
+    $("xlsxBtn").addEventListener("click", exportXLSX);
+    BloomAuth.onReady(async () => { if (await load()) { $("main").classList.remove("hidden"); render(); } });
+    window.BloomTrends = { reload: load, render, setMode: (m) => { mode = m; render(); }, state: () => ({ monthly, meta, mode }) };
+  </script>
+</body>
+</html>

@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bloom — Upload History</title>
+
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --good: #34d399;
+      --bad: #f87171;
+      --warn: #fbbf24;
+      --line: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 32px 16px;
+    }
+    .wrap { max-width: 1300px; margin: 0 auto; }
+    a { color: var(--accent); }
+    .nav { display: flex; gap: 18px; margin-bottom: 12px; }
+    .nav a { text-decoration: none; }
+    header { text-align: center; margin-bottom: 8px; }
+    h1 { font-size: 1.8rem; margin: 0 0 4px; }
+    .subtitle { color: var(--muted); margin: 0; }
+
+    #status {
+      margin: 16px auto 0; padding: 10px 16px; border-radius: 10px; max-width: 700px;
+      background: var(--card); border: 1px solid var(--line); text-align: center;
+    }
+    #status.ok  { border-color: var(--good); color: var(--good); }
+    #status.err { border-color: var(--bad);  color: #fca5a5; }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 16px; }
+    .chip { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 0.85rem; color: var(--muted); }
+    .chip b { color: var(--text); }
+
+    .filters {
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
+      background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+      padding: 14px 16px; margin-top: 16px;
+    }
+    select, input[type=text] {
+      background: #0b1222; color: var(--text); border: 1px solid var(--line);
+      border-radius: 10px; padding: 9px 11px; font-size: 0.9rem;
+    }
+    input[type=text] { min-width: 240px; }
+    label.check { color: var(--muted); font-size: 0.9rem; display: flex; gap: 6px; align-items: center; }
+    button {
+      background: var(--accent); color: #06283d; border: none; margin-left: auto;
+      padding: 9px 18px; border-radius: 10px; font-size: 0.9rem; font-weight: 600; cursor: pointer;
+    }
+    button:hover { filter: brightness(1.08); }
+
+    .table-wrap { overflow-x: auto; margin-top: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+    table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+    th, td { padding: 9px 10px; text-align: left; white-space: nowrap; }
+    th { color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--card); }
+    tr.main td { border-top: 1px solid var(--line); }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    td.file { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+    tr.notes td { padding-top: 0; white-space: normal; }
+    .note { display: block; font-size: 0.8rem; margin: 2px 0 0 22px; max-width: min(1150px, 85vw); }
+    .note.warning { color: var(--warn); }
+    .note.info    { color: var(--muted); }
+    .note.reason  { color: #fca5a5; }
+
+    .badge { display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: 0.78rem; font-weight: 600; border: 1px solid; }
+    .b-LOADED    { color: var(--good); border-color: var(--good); }
+    .b-REPLACED  { color: var(--muted); border-color: var(--line); }
+    .b-REJECTED  { color: var(--bad); border-color: var(--bad); }
+    .b-CANCELLED { color: var(--muted); border-color: var(--line); }
+    .b-STAGING   { color: var(--warn); border-color: var(--warn); }
+    .ok   { color: var(--good); }
+    .bad  { color: var(--bad); }
+    .dim  { color: var(--muted); }
+    #empty { text-align: center; color: var(--muted); padding: 24px; }
+    footer { text-align: center; color: var(--muted); font-size: 0.8rem; margin-top: 30px; }
+  </style>
+</head>
+<body>
+  <div class="wrap" data-protected hidden>
+    <div class="nav">
+      <a href="index.html">← Dashboard</a>
+      <a href="upload.html">⬆ Check &amp; upload a file</a>
+      <a href="sales-upload.html">🧾 Upload sales</a>
+      <a href="history-upload.html">🗓️ Upload 2025</a>
+      <a href="stock-health.html">📉 Stock health</a>
+      <a href="branches.html">🏬 Branch report</a>
+      <a href="suppliers.html">🏭 Suppliers</a>
+      <a href="trends.html">📈 Trends</a>
+      <a href="purchases.html">🛒 Purchases</a>
+    </div>
+    <header>
+      <h1>🕘 Upload History</h1>
+      <p class="subtitle">Every upload, its SofTech check and its data-quality notes</p>
+    </header>
+
+    <div id="status">Loading…</div>
+    <div class="chips" id="chips"></div>
+
+    <div class="filters">
+      <select id="fType">
+        <option value="">All types</option>
+        <option value="SALES">Sales</option>
+        <option value="STOCK">Stock</option>
+      </select>
+      <select id="fStatus">
+        <option value="">All statuses</option>
+        <option value="LOADED">Saved (live)</option>
+        <option value="REPLACED">Replaced</option>
+        <option value="REJECTED">Rejected</option>
+        <option value="CANCELLED">Cancelled</option>
+        <option value="STAGING">In progress</option>
+      </select>
+      <input id="fSearch" type="text" placeholder="Search file name or person…" />
+      <label class="check"><input id="fWarn" type="checkbox" /> Only uploads with warnings</label>
+      <button id="refresh">↻ Refresh</button>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th><th>When</th><th>Who</th><th>Type</th><th>Period / date</th><th>File</th>
+            <th class="num">Rows</th><th class="num">SofTech total (EGP)</th><th class="num">Loaded total (EGP)</th>
+            <th class="num">Difference</th><th>Check</th><th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div id="empty" hidden>No uploads match these filters.</div>
+    </div>
+
+    <footer>🔒 Team sign-in required · read-only · totals shown exactly as stored (zero rounding)</footer>
+  </div>
+
+  <!-- Supabase library, shared settings and the shared login gate -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="auth.js"></script>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let uploads = [];
+
+    const STATUS_NAME = { LOADED: "Saved (live)", REPLACED: "Replaced", REJECTED: "Rejected", CANCELLED: "Cancelled", STAGING: "In progress" };
+    const count = (n) => Number(n).toLocaleString("en-US");
+
+    // exact number text -> "1,234,567.8901" (always at least 2 decimals), no rounding
+    function money(s) {
+      if (s === null || s === undefined || s === "") return "—";
+      const neg = s.startsWith("-");
+      let [i, f = ""] = s.replace("-", "").split(".");
+      f = f.replace(/0+$/, "").padEnd(2, "0");
+      return (neg ? "-" : "") + i.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + "." + f;
+    }
+    const when = (iso) => iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+    const day = (iso) => iso ? new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+    function period(u) {
+      if (u.kind === "STOCK") return u.snapshot_date ? "Snapshot " + day(u.snapshot_date) : "—";
+      if (!u.period_from) return "—";
+      return day(u.period_from) + " → " + day(u.period_to);
+    }
+
+    function setStatus(msg, kind) { $("status").textContent = msg; $("status").className = kind || ""; }
+
+    async function load() {
+      setStatus("Loading…");
+      const { data, error } = await window.db.rpc("upload_history", { p_limit: 500 });
+      if (error) { console.error(error); return setStatus("⚠️ Could not load the history: " + error.message, "err"); }
+      uploads = Array.isArray(data) ? data : [];
+      setStatus(`✅ ${count(uploads.length)} upload(s) loaded`, "ok");
+      renderChips();
+      render();
+    }
+
+    function renderChips() {
+      const by = (s) => uploads.filter((u) => u.status === s).length;
+      const warned = uploads.filter((u) => u.notes.some((n) => n.severity === "warning")).length;
+      const chips = [
+        ["Uploads", uploads.length], ["Saved (live)", by("LOADED")], ["Replaced", by("REPLACED")],
+        ["Rejected", by("REJECTED")], ["Cancelled", by("CANCELLED")], ["With warnings", warned],
+      ];
+      $("chips").replaceChildren(...chips.map(([label, n]) => {
+        const s = document.createElement("span"); s.className = "chip";
+        s.append(label + ": "); const b = document.createElement("b"); b.textContent = count(n); s.append(b);
+        return s;
+      }));
+    }
+
+    function cell(tr, text, cls) {
+      const td = document.createElement("td");
+      td.textContent = text;
+      if (cls) td.className = cls;
+      tr.appendChild(td);
+      return td;
+    }
+
+    function render() {
+      const type = $("fType").value, status = $("fStatus").value;
+      const q = $("fSearch").value.trim().toLowerCase(), onlyWarn = $("fWarn").checked;
+      const list = uploads.filter((u) =>
+        (!type || u.kind === type) &&
+        (!status || u.status === status) &&
+        (!q || (u.file_name || "").toLowerCase().includes(q) || (u.loaded_by || "").toLowerCase().includes(q)) &&
+        (!onlyWarn || u.notes.some((n) => n.severity === "warning")));
+
+      const out = [];
+      for (const u of list) {
+        const tr = document.createElement("tr"); tr.className = "main";
+        cell(tr, "#" + u.id);
+        cell(tr, when(u.when));
+        cell(tr, u.loaded_by || "—");
+        cell(tr, u.kind === "STOCK" ? "Stock" : "Sales · " + (u.branch_name || "all branches"));
+        cell(tr, period(u));
+        const f = cell(tr, u.file_name || "—", "file"); f.title = u.file_name || ""; f.dir = "auto";
+        cell(tr, count(u.row_count || 0), "num");
+        cell(tr, money(u.softech_total), "num");
+        cell(tr, money(u.loaded_total), "num");
+        cell(tr, u.difference === null || u.difference === undefined ? "—" : money(u.difference), "num");
+        if (!u.check) cell(tr, "—", "dim");
+        else cell(tr, u.check.passed ? "✅ Match" : "❌ Failed", u.check.passed ? "ok" : "bad");
+        const st = cell(tr, "");
+        const badge = document.createElement("span");
+        badge.className = "badge b-" + u.status; badge.textContent = STATUS_NAME[u.status] || u.status;
+        st.appendChild(badge);
+        out.push(tr);
+
+        // second line: rejection reason + data-quality notes
+        const lines = [];
+        if (u.check && u.check.passed === false) lines.push(["reason", "❌ " + u.check.detail]);
+        for (const n of u.notes) lines.push([n.severity, (n.severity === "warning" ? "⚠ " : "ℹ ") + n.detail]);
+        if (lines.length) {
+          const nr = document.createElement("tr"); nr.className = "notes";
+          const td = document.createElement("td"); td.colSpan = 12;
+          for (const [cls, text] of lines) {
+            const sp = document.createElement("span"); sp.className = "note " + cls; sp.textContent = text; td.appendChild(sp);
+          }
+          nr.appendChild(td); out.push(nr);
+        }
+      }
+      $("rows").replaceChildren(...out);
+      $("empty").hidden = list.length > 0;
+    }
+
+    ["fType", "fStatus", "fWarn"].forEach((id) => $(id).addEventListener("change", render));
+    $("fSearch").addEventListener("input", render);
+    $("refresh").addEventListener("click", load);
+    BloomAuth.onReady(load);
+  </script>
+</body>
+</html>

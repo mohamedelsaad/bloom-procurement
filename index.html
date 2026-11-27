@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bloom — Procurement & Inventory</title>
+
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card2: #263449;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --good: #34d399;
+      --line: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 32px 16px;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; }
+    header { text-align: center; margin-bottom: 8px; }
+    h1 { font-size: 1.9rem; margin: 0 0 4px; }
+    .subtitle { color: var(--muted); margin: 0 0 4px; }
+    #status {
+      text-align: center; margin: 16px auto 28px; padding: 10px 16px;
+      border-radius: 10px; max-width: 640px; font-size: 0.95rem;
+      background: var(--card); border: 1px solid var(--line);
+    }
+    #status.ok   { border-color: var(--good); color: var(--good); }
+    #status.err  { border-color: #f87171; color: #fca5a5; }
+
+    .grid {
+      display: grid; gap: 16px;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    }
+    .card {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 14px; padding: 20px 22px;
+    }
+    .card .label { color: var(--muted); font-size: 0.85rem; text-transform: uppercase; letter-spacing: .04em; }
+    .card .value { font-size: clamp(1.15rem, 2.1vw, 1.8rem); font-weight: 700; margin-top: 8px; overflow-wrap: anywhere; }
+    .card .sub   { color: var(--muted); font-size: 0.82rem; margin-top: 4px; }
+    .card.big .value { color: var(--accent); }
+
+    .actions { text-align: center; margin-top: 28px; }
+    button {
+      background: var(--accent); color: #06283d; border: none;
+      padding: 11px 22px; border-radius: 10px; font-size: 0.95rem;
+      font-weight: 600; cursor: pointer;
+    }
+    button:hover { filter: brightness(1.08); }
+    .link-btn {
+      display: inline-block; margin-left: 10px; padding: 10px 21px;
+      border: 1px solid var(--accent); border-radius: 10px; color: var(--accent);
+      text-decoration: none; font-weight: 600; font-size: 0.95rem;
+    }
+    .link-btn:hover { background: rgba(56, 189, 248, 0.12); }
+    #freshness { max-width: 780px; margin: -12px auto 24px; font-size: 0.85rem; color: var(--muted); text-align: center; line-height: 1.7; }
+    #freshness .stale { color: #fbbf24; }
+    footer { text-align: center; color: var(--muted); font-size: 0.8rem; margin-top: 36px; }
+    .dash { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap" data-protected hidden>
+    <header>
+      <h1>🌿 Bloom — Procurement &amp; Inventory</h1>
+      <p class="subtitle">Live data from your Supabase database</p>
+    </header>
+
+    <div id="status">Connecting to your database…</div>
+    <div id="freshness" hidden></div>
+
+    <div class="grid" id="cards">
+      <div class="card big">
+        <div class="label">Total Sales (incl. VAT)</div>
+        <div class="value" id="sales"><span class="dash">—</span></div>
+        <div class="sub" id="salesRows"></div>
+      </div>
+      <div class="card big">
+        <div class="label" id="stockCostLabel">Sellable Stock at Cost</div>
+        <div class="value" id="stockCost"><span class="dash">—</span></div>
+        <div class="sub" id="stockRows"></div>
+      </div>
+      <div class="card">
+        <div class="label" id="stockRetailLabel">Sellable Stock at Selling Price</div>
+        <div class="value" id="stockRetail"><span class="dash">—</span></div>
+        <div class="sub">incl. VAT</div>
+      </div>
+      <div class="card">
+        <div class="label">Not Sellable (at cost)</div>
+        <div class="value" id="notSellable"><span class="dash">—</span></div>
+        <div class="sub" id="notSellableSub">expired, damaged, reserved, pending, in transit</div>
+      </div>
+      <div class="card">
+        <div class="label">Items</div>
+        <div class="value" id="items"><span class="dash">—</span></div>
+        <div class="sub">unique SKUs</div>
+      </div>
+      <div class="card">
+        <div class="label">Branches</div>
+        <div class="value" id="branches"><span class="dash">—</span></div>
+        <div class="sub" id="branchesSub">in the latest stock snapshot</div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button id="refresh">↻ Refresh</button>
+      <a class="link-btn" href="upload.html">⬆ Check &amp; upload a file</a>
+      <a class="link-btn" href="sales-upload.html">🧾 Upload sales</a>
+      <a class="link-btn" href="history-upload.html">🗓️ Upload 2025</a>
+      <a class="link-btn" href="history.html">🕘 Upload history</a>
+      <a class="link-btn" href="stock-health.html">📉 Stock health</a>
+      <a class="link-btn" href="branches.html">🏬 Branch report</a>
+      <a class="link-btn" href="suppliers.html">🏭 Suppliers</a>
+      <a class="link-btn" href="trends.html">📈 Trends</a>
+      <a class="link-btn" href="purchases.html">🛒 Purchases</a>
+      <a class="link-btn" href="purchases-upload.html">🛒 Upload purchases</a>
+      <a class="link-btn" href="supplier-merge.html">🔗 Merge suppliers</a>
+    </div>
+
+    <footer>
+      Bloom Procurement &amp; Supply Chain Analytics · Phase 6 · team sign-in required · reads <code>public.dashboard_headline</code>
+    </footer>
+  </div>
+
+  <!-- 1) Supabase library, 2) shared settings, 3) shared login gate -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="auth.js"></script>
+
+  <script>
+    // The connection (window.db) and the login are handled by auth.js.
+    // Helpers to format numbers nicely as EGP / counts (display only)
+    const egp = (n) =>
+      "EGP " + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const count = (n) => Number(n).toLocaleString("en-US");
+
+    const statusEl = document.getElementById("status");
+    function setStatus(msg, kind) {
+      statusEl.textContent = msg;
+      statusEl.className = kind || "";
+    }
+
+    // Read the headline totals (one row). Only signed-in team members can
+    // read this table — the database enforces it (db/09_auth_team.sql).
+    async function loadHeadline() {
+      setStatus("Connecting to your database…", "");
+      const { data, error } = await window.db
+        .from("dashboard_headline")
+        .select("*")
+        .maybeSingle();
+
+      if (error) {
+        console.error(error);
+        setStatus("⚠️ Could not load data: " + error.message, "err");
+        return;
+      }
+      if (!data) {
+        setStatus("⚠️ Signed in, but no data is visible to your account. Ask the admin to check your team role.", "err");
+        return;
+      }
+
+      document.getElementById("sales").textContent       = egp(data.total_sales_gross);
+      document.getElementById("salesRows").textContent   = count(data.sellout_rows) + " sales lines" +
+        (data.sales_period_from ? " · " + data.sales_period_from + " → " + data.sales_period_to : "");
+      const snap = data.stock_snapshot_date ? " · snapshot " + data.stock_snapshot_date : "";
+      if (data.stock_cost_sellable !== null && data.stock_cost_sellable !== undefined) {
+        // store mapping applied (db/13): sellable vs not sellable
+        document.getElementById("stockCostLabel").textContent   = "Sellable Stock at Cost";
+        document.getElementById("stockRetailLabel").textContent = "Sellable Stock at Selling Price";
+        document.getElementById("stockCost").textContent   = egp(data.stock_cost_sellable);
+        document.getElementById("stockRows").textContent   =
+          (Number(data.stock_cost_warehouse) ? "of which " + egp(data.stock_cost_warehouse) + " still in the Main Warehouse" : "all in branches") + snap;
+        document.getElementById("stockRetail").textContent = egp(data.stock_retail_sellable);
+        document.getElementById("notSellable").textContent = egp(data.stock_cost_not_sellable);
+        document.getElementById("notSellableSub").textContent =
+          "expired, damaged, reserved, pending, in transit · all stock: " + egp(data.total_stock_cost);
+        document.getElementById("branchesSub").textContent =
+          count(data.store_locations) + " SofTech stores · " + count(data.stock_rows) + " stock lines";
+      } else {
+        // before db/13: no sellable split yet — show all stock
+        document.getElementById("stockCostLabel").textContent   = "Stock Value at Cost (all stores)";
+        document.getElementById("stockRetailLabel").textContent = "Stock Value at Selling Price (all stores)";
+        document.getElementById("stockCost").textContent   = egp(data.total_stock_cost);
+        document.getElementById("stockRows").textContent   = count(data.stock_rows) + " stock lines" + snap;
+        document.getElementById("stockRetail").textContent = egp(data.total_stock_retail);
+        document.getElementById("notSellable").textContent = "—";
+        document.getElementById("notSellableSub").textContent = "store mapping not applied yet (db/13)";
+        document.getElementById("branchesSub").textContent = "SofTech stores in the latest snapshot";
+      }
+      document.getElementById("items").textContent       = count(data.items);
+      document.getElementById("branches").textContent    = count(data.branches);
+
+      renderFreshness(data);
+      setStatus("✅ Connected — live from Supabase", "ok");
+    }
+
+    // Data freshness: how old is the latest stock snapshot / sales period, and who uploaded it
+    const ageDays = (d) => Math.floor((Date.now() - new Date(d + "T00:00:00")) / 86400000);
+    const niceDay = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+    const niceTime = (iso) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    function renderFreshness(d) {
+      const lines = [];
+      if (d.stock_snapshot_date) {
+        const age = ageDays(d.stock_snapshot_date);
+        lines.push({
+          text: `📦 Stock: snapshot of ${niceDay(d.stock_snapshot_date)} (${age} day${age === 1 ? "" : "s"} old)` +
+                (d.stock_uploaded_at ? ` · uploaded ${niceTime(d.stock_uploaded_at)} by ${d.stock_uploaded_by || "unknown"}` : ""),
+          stale: age > 35,
+        });
+      }
+      if (d.sales_period_to) {
+        const age = ageDays(d.sales_period_to);
+        lines.push({
+          text: `🧾 Sales: ${niceDay(d.sales_period_from)} → ${niceDay(d.sales_period_to)} (latest day is ${age} day${age === 1 ? "" : "s"} ago)` +
+                (d.sales_uploaded_at ? ` · uploaded ${niceTime(d.sales_uploaded_at)} by ${d.sales_uploaded_by || "unknown"}` : ""),
+          stale: age > 45,
+        });
+      }
+      const el = document.getElementById("freshness");
+      el.replaceChildren(...lines.map((l) => {
+        const div = document.createElement("div");
+        div.textContent = l.text + (l.stale ? " — time to upload newer data" : "");
+        if (l.stale) div.className = "stale";
+        return div;
+      }));
+      el.hidden = lines.length === 0;
+    }
+
+    document.getElementById("refresh").addEventListener("click", loadHeadline);
+    BloomAuth.onReady(loadHeadline);   // runs once you are signed in
+  </script>
+</body>
+</html>

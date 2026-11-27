@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bloom — Branch Report</title>
+
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --good: #34d399;
+      --bad: #f87171;
+      --warn: #fbbf24;
+      --line: #334155;
+      --dead: #f87171;
+      --vslow: #fb923c;
+      --slow: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 32px 16px;
+    }
+    .wrap { max-width: 1400px; margin: 0 auto; }
+    a { color: var(--accent); }
+    .nav { display: flex; flex-wrap: wrap; gap: 18px; margin-bottom: 12px; }
+    .nav a { text-decoration: none; }
+    header { text-align: center; margin-bottom: 8px; }
+    h1 { font-size: 1.8rem; margin: 0 0 4px; }
+    h2 { font-size: 1.1rem; margin: 0 0 12px; }
+    .subtitle { color: var(--muted); margin: 0; font-size: 0.9rem; }
+
+    #status {
+      margin: 16px auto 0; padding: 10px 16px; border-radius: 10px; max-width: 700px;
+      background: var(--card); border: 1px solid var(--line); text-align: center;
+    }
+    #status.ok  { border-color: var(--good); color: var(--good); }
+    #status.err { border-color: var(--bad);  color: #fca5a5; }
+
+    #coverage { margin-top: 18px; border-radius: 14px; padding: 14px 18px; border: 1px solid var(--line); background: var(--card); font-size: 0.9rem; line-height: 1.5; }
+    #coverage.warn { border-color: var(--warn); }
+    #coverage.ok   { border-color: var(--good); }
+    #coverage b { color: var(--text); }
+    #coverage .dim { color: var(--muted); }
+
+    .grid { display: grid; gap: 14px; margin-top: 18px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+    .stat { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--c, var(--accent)); border-radius: 14px; padding: 14px 16px; }
+    .stat .label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: .04em; }
+    .stat .value { font-size: clamp(1.05rem, 1.8vw, 1.45rem); font-weight: 700; margin-top: 6px; overflow-wrap: anywhere; }
+    .stat .sub { color: var(--muted); font-size: 0.8rem; margin-top: 4px; }
+
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin-top: 18px; }
+    .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+    .spacer { flex: 1; }
+    select {
+      background: #0b1222; color: var(--text); border: 1px solid var(--line);
+      border-radius: 10px; padding: 8px 10px; font-size: 0.88rem;
+    }
+    label.chk { color: var(--muted); font-size: 0.88rem; display: inline-flex; gap: 6px; align-items: center; }
+    button.main {
+      background: var(--accent); color: #06283d; border: none;
+      padding: 9px 18px; border-radius: 10px; font-size: 0.9rem; font-weight: 600; cursor: pointer;
+    }
+    button.main:hover { filter: brightness(1.08); }
+    button.main:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .table-wrap { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; font-size: 0.84rem; }
+    th, td { padding: 8px 9px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--line); }
+    th { color: var(--muted); font-weight: 600; }
+    th.sort { cursor: pointer; user-select: none; }
+    th.sort:hover { color: var(--text); }
+    th.on { color: var(--accent); }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    td.dim { color: var(--muted); }
+    tr.click { cursor: pointer; }
+    tr.click:hover td { background: rgba(56, 189, 248, 0.07); }
+    tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
+    .pill { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 0.72rem; font-weight: 600; border: 1px solid; }
+    .b-BRANCH { color: var(--good); border-color: var(--good); }
+    .b-CHAIN  { color: var(--muted); border-color: var(--muted); }
+    .riskbar { display: inline-block; width: 60px; height: 8px; border-radius: 4px; background: #0b1222; vertical-align: middle; margin-left: 6px; overflow: hidden; }
+    .riskbar i { display: block; height: 100%; background: var(--vslow); }
+    .note { color: var(--muted); font-size: 0.8rem; margin-top: 10px; line-height: 1.5; }
+    footer { text-align: center; color: var(--muted); font-size: 0.8rem; margin-top: 30px; }
+  </style>
+</head>
+<body>
+  <div class="wrap" data-protected hidden>
+    <div class="nav">
+      <a href="index.html">← Dashboard</a>
+      <a href="sales-upload.html">🧾 Upload sales</a>
+      <a href="history-upload.html">🗓️ Upload 2025</a>
+      <a href="upload.html">⬆ Check &amp; upload stock</a>
+      <a href="stock-health.html">📉 Stock health</a>
+      <a href="suppliers.html">🏭 Suppliers</a>
+      <a href="trends.html">📈 Trends</a>
+      <a href="purchases.html">🛒 Purchases</a>
+      <a href="history.html">🕘 Upload history</a>
+    </div>
+    <header>
+      <h1>🏬 Branch Report</h1>
+      <p class="subtitle" id="metaLine">Sales, margin and stock health per branch</p>
+    </header>
+
+    <div id="status">Loading…</div>
+
+    <!-- which sales are split by branch -->
+    <div id="coverage" hidden></div>
+
+    <!-- summary cards -->
+    <div class="grid" id="cards"></div>
+
+    <!-- ranking -->
+    <div class="card">
+      <div class="bar">
+        <h2 style="margin:0">Branches — click a column to sort, click a branch to see its items</h2>
+        <span class="spacer"></span>
+        <label class="chk"><input type="checkbox" id="onlySales" /> Only branches with sales</label>
+        <button class="main" id="dlXlsx" disabled>⬇ Excel</button>
+        <button class="main" id="dlCsv" disabled>⬇ CSV</button>
+      </div>
+      <div class="table-wrap"><table id="branchTable"></table></div>
+      <p class="note" id="rankNote"></p>
+    </div>
+
+    <!-- sales by period -->
+    <div class="card" id="periodCard">
+      <div class="bar">
+        <h2 style="margin:0">Sales by period</h2>
+        <span class="spacer"></span>
+        <select id="pMetric">
+          <option value="sales">Show: sales (EGP)</option>
+          <option value="profit">Show: profit as reported (EGP)</option>
+          <option value="margin">Show: margin as reported (%)</option>
+          <option value="units">Show: units sold</option>
+        </select>
+      </div>
+      <div class="table-wrap"><table id="periodTable"></table></div>
+      <p class="note">One column per uploaded period (for example one per month). Branches without branch-level sales are not listed here.</p>
+    </div>
+
+    <footer>🔒 Team sign-in required · recalculated automatically after every upload</footer>
+  </div>
+
+  <!-- Supabase library, shared settings and the shared login gate -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="auth.js"></script>
+  <!-- SheetJS: builds the Excel download -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    // money and quantities come as exact text (::text) — rounding happens only on screen
+    const BR_COLS = "branch_code,branch_name,branch_type,sales_from,sales_to,sales_days,sales_value_gross::text,profit_reported::text," +
+      "cost_of_sales::text,units_sold::text,items_sold,fee_value::text,margin_pct_reported::text,sales_per_day::text," +
+      "sellable_stock_cost::text,sellable_stock_retail::text,not_sellable_cost::text,stock_days::text,return_on_stock::text," +
+      "health_basis,dead_cost::text,very_slow_cost::text,slow_cost::text,healthy_cost::text,excess_cost::text," +
+      "dead_items,very_slow_items,slow_items";
+    const PER_COLS = "branch_code,period_from,period_to,sales_value_gross::text,profit_reported::text,units_sold::text,lines";
+
+    let meta = null, rows = [], periods = [];
+    let sortKey = "sales", sortDir = -1;
+
+    // ---------- formatting (display only — the database keeps exact values) ----------
+    const n = (x) => (x === null || x === undefined || x === "" ? null : Number(x));
+    const count = (x) => (n(x) === null ? "—" : n(x).toLocaleString("en-US"));
+    const egp = (x) => (n(x) === null ? "—" : n(x).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    const egpShort = (x) => {
+      const v = n(x); if (v === null) return "—";
+      if (Math.abs(v) >= 1e6) return "EGP " + (v / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2 }) + "M";
+      if (Math.abs(v) >= 1e3) return "EGP " + (v / 1e3).toLocaleString("en-US", { maximumFractionDigits: 1 }) + "K";
+      return "EGP " + v.toLocaleString("en-US", { maximumFractionDigits: 2 });
+    };
+    const qty = (x) => (n(x) === null ? "—" : n(x).toLocaleString("en-US", { maximumFractionDigits: 0 }));
+    const days = (x) => (n(x) === null ? "—" : n(x).toLocaleString("en-US", { maximumFractionDigits: 1 }));
+    const pctOf = (a, b) => (n(b) ? (100 * n(a) / n(b)).toFixed(1) + "%" : "—");
+    const pct = (f) => (n(f) === null ? "—" : (100 * n(f)).toFixed(2) + "%");
+    const ratio = (x) => (n(x) === null ? "—" : n(x).toFixed(2) + "×");
+    const day = (d) => d ? new Date(d + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—";
+    const shortDay = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+    const when = (iso) => iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+    const typeName = (t) => (t || "").replace("_", " ").toLowerCase();
+    function setStatus(msg, kind) { $("status").textContent = msg; $("status").className = kind || ""; }
+    function td(tr, text, cls) { const c = document.createElement("td"); c.textContent = text; if (cls) c.className = cls; tr.appendChild(c); return c; }
+
+    // ---------- exact sums of decimal text (no rounding in totals) ----------
+    // a decimal is held as [BigInt, scale]; used for the total row and the downloads
+    function dec(s) {
+      if (s === null || s === undefined || s === "") return [0n, 0];
+      let t = String(s).trim(), neg = t.startsWith("-"); if (neg) t = t.slice(1);
+      if (/e/i.test(t)) t = Number(t).toFixed(12);            // never expected from the database
+      const [i, f = ""] = t.split(".");
+      const v = BigInt((i || "0") + f); return [neg ? -v : v, f.length];
+    }
+    function addDec(a, b) {
+      const s = Math.max(a[1], b[1]);
+      return [a[0] * 10n ** BigInt(s - a[1]) + b[0] * 10n ** BigInt(s - b[1]), s];
+    }
+    function decText([v, s]) {
+      const neg = v < 0n; let t = (neg ? -v : v).toString().padStart(s + 1, "0");
+      if (s) { t = t.slice(0, -s) + "." + t.slice(-s); t = t.replace(/\.?0+$/, ""); }
+      return (neg ? "-" : "") + t;
+    }
+    const sumText = (list, key) => decText(list.reduce((a, r) => addDec(a, dec(r[key])), [0n, 0]));
+
+    // ---------- loading ----------
+    async function loadAll() {
+      setStatus("Loading…");
+      const [m, b, p] = await Promise.all([
+        window.db.from("branch_report_meta").select("*").maybeSingle(),
+        window.db.from("branch_report").select(BR_COLS).order("branch_code"),
+        window.db.from("branch_report_period").select(PER_COLS).order("period_from").order("branch_code").range(0, 9999),
+      ]);
+      const err = m.error || b.error || p.error;
+      if (err) { console.error(err); return setStatus("⚠️ Could not load the branch report: " + err.message, "err"); }
+      if (!m.data) return setStatus("⚠️ The branch report has not been calculated yet. Run db/17_branch_report.sql once.", "err");
+      meta = m.data; rows = b.data || []; periods = p.data || [];
+      // more than 1,000 period rows: fetch the rest page by page
+      for (let from = periods.length; periods.length % 1000 === 0 && periods.length; from += 1000) {
+        const more = await window.db.from("branch_report_period").select(PER_COLS).order("period_from").order("branch_code").range(from, from + 999);
+        if (more.error || !more.data.length) break;
+        periods.push(...more.data);
+      }
+      renderMeta(); renderCoverage(); renderCards(); renderTable(); renderPeriods();
+      $("dlXlsx").disabled = $("dlCsv").disabled = false;
+      setStatus(`✅ Recalculated ${when(meta.refreshed_at)}`, "ok");
+    }
+
+    // ---------- header + coverage ----------
+    function renderMeta() {
+      $("metaLine").textContent = `Stock snapshot ${day(meta.snapshot_date)} · branch sales ` +
+        (n(meta.branches_with_sales) ? `${day(meta.branch_sales_from)} → ${day(meta.branch_sales_to)} (${count(meta.branches_with_sales)} branches)` : "not uploaded yet");
+    }
+
+    function renderCoverage() {
+      const box = $("coverage"); box.hidden = false; box.replaceChildren();
+      const p = (html) => { const d = document.createElement("div"); d.innerHTML = html; box.appendChild(d); };
+      const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+      const chain = n(meta.chain_only_total) || 0, br = n(meta.branches_with_sales) || 0;
+      if (chain > 0) {
+        box.className = "warn";
+        p(`⚠️ <b>EGP ${esc(egp(meta.chain_only_total))}</b> of sales (${esc(day(meta.chain_only_from))} → ${esc(day(meta.chain_only_to))}) ` +
+          `is loaded <b>chain-wide only</b> (“All Branches” files), so it cannot be shown per branch and is <b>not</b> in the sales columns below.`);
+        p(`<span class="dim">To split it, upload SofTech AMOUNT files per branch for those dates on the ` +
+          `<a href="sales-upload.html">Upload sales</a> page — one file per branch for the whole period, or one per branch per month. ` +
+          `All selling branches are needed: the files must cover exactly those dates and add up to exactly the chain-wide total.</span>`);
+      } else {
+        box.className = "ok";
+        p(br ? `✅ All loaded sales are split by branch.` : `No sales are loaded yet.`);
+      }
+      if (br) p(`<span class="dim">Branch-level sales: <b>EGP ${esc(egp(meta.branch_sales_total))}</b> from ${esc(count(br))} branch(es), ` +
+                `${esc(day(meta.branch_sales_from))} → ${esc(day(meta.branch_sales_to))}.</span>`);
+      else p(`<span class="dim">No branch-level sales yet — the sales columns are empty, the stock columns already work. ` +
+             `Dead / slow stock is judged on chain-wide sales until a branch has ${esc(count(meta.min_days))} days of its own sales.</span>`);
+    }
+
+    // ---------- cards ----------
+    function renderCards() {
+      const withSales = rows.filter((r) => n(r.sales_value_gross));
+      const S = (list, k) => list.reduce((a, r) => a + (n(r[k]) || 0), 0);
+      const sales = S(withSales, "sales_value_gross"), profit = S(withSales, "profit_reported");
+      const stock = S(rows, "sellable_stock_cost"), risk = S(rows, "dead_cost") + S(rows, "very_slow_cost") + S(rows, "slow_cost");
+      const top = [...withSales].sort((a, b) => n(b.sales_value_gross) - n(a.sales_value_gross))[0];
+      const cards = [
+        ["Branch sales", egpShort(sales), withSales.length ? `${withSales.length} branch(es) · incl. VAT` : "no branch files uploaded yet", "var(--accent)"],
+        ["Profit (as reported)", egpShort(profit), sales ? `margin ${(100 * profit / sales).toFixed(2)}% as SofTech reports it` : "—", "var(--good)"],
+        ["Top branch", top ? top.branch_name : "—", top ? `${egpShort(top.sales_value_gross)} · ${pctOf(top.sales_value_gross, sales)} of branch sales` : "—", "var(--accent)"],
+        ["Sellable stock (cost)", egpShort(stock), `${rows.length} branches · snapshot ${day(meta.snapshot_date)}`, "var(--accent)"],
+        ["Stock at risk", egpShort(risk), `${pctOf(risk, stock)} of sellable stock is dead, very slow or slow`, "var(--vslow)"],
+        ["Excess stock", egpShort(S(rows, "excess_cost")), "value beyond the excess-days rule (dead counts in full)", "var(--warn)"],
+      ];
+      $("cards").replaceChildren(...cards.map(([l, v, s, c]) => {
+        const d = document.createElement("div"); d.className = "stat"; d.style.setProperty("--c", c);
+        d.innerHTML = '<div class="label"></div><div class="value"></div><div class="sub"></div>';
+        d.children[0].textContent = l; d.children[1].textContent = v; d.children[2].textContent = s;
+        return d;
+      }));
+    }
+
+    // ---------- ranking table ----------
+    const risk = (r) => (n(r.dead_cost) || 0) + (n(r.very_slow_cost) || 0) + (n(r.slow_cost) || 0);
+    const hasSales = (r) => n(r.sales_days) > 0;               // has branch-level sales files
+    const COLS = [
+      // key, header, value for sorting, cell text, tooltip
+      ["name",   "Branch",            (r) => r.branch_name,                        (r) => r.branch_name],
+      ["type",   "Type",              (r) => r.branch_type,                        (r) => typeName(r.branch_type)],
+      ["dates",  "Sales dates",       (r) => r.sales_from || "",                   (r) => r.sales_from ? `${shortDay(r.sales_from)} → ${day(r.sales_to)}` : "—"],
+      ["days",   "Days",              (r) => n(r.sales_days),                      (r) => n(r.sales_days) ? count(r.sales_days) : "—", "num"],
+      ["sales",  "Sales (EGP)",       (r) => n(r.sales_value_gross),               (r) => hasSales(r) ? egp(r.sales_value_gross) : "—", "num"],
+      ["share",  "Share",             (r) => n(r.sales_value_gross),               (r) => hasSales(r) ? pctOf(r.sales_value_gross, totals.sales) : "—", "num"],
+      ["profit", "Profit* (EGP)",     (r) => n(r.profit_reported),                 (r) => hasSales(r) ? egp(r.profit_reported) : "—", "num"],
+      ["margin", "Margin*",           (r) => n(r.margin_pct_reported),             (r) => pct(r.margin_pct_reported), "num"],
+      ["perday", "Sales / day",       (r) => n(r.sales_per_day),                   (r) => egp(r.sales_per_day), "num"],
+      ["items",  "Items sold",        (r) => n(r.items_sold),                      (r) => n(r.items_sold) ? count(r.items_sold) : "—", "num"],
+      ["stock",  "Sellable stock",    (r) => n(r.sellable_stock_cost),             (r) => egp(r.sellable_stock_cost), "num"],
+      ["sdays",  "Days of stock",     (r) => n(r.stock_days),                      (r) => days(r.stock_days), "num"],
+      ["ros",    "Return on stock*",  (r) => n(r.return_on_stock),                 (r) => ratio(r.return_on_stock), "num"],
+      ["dead",   "Dead",              (r) => n(r.dead_cost),                       (r) => egp(r.dead_cost), "num"],
+      ["vslow",  "Very slow",         (r) => n(r.very_slow_cost),                  (r) => egp(r.very_slow_cost), "num"],
+      ["slow",   "Slow",              (r) => n(r.slow_cost),                       (r) => egp(r.slow_cost), "num"],
+      ["risk",   "At risk",           (r) => (n(r.sellable_stock_cost) ? risk(r) / n(r.sellable_stock_cost) : null), null, "num"],
+      ["excess", "Excess",            (r) => n(r.excess_cost),                     (r) => egp(r.excess_cost), "num"],
+      ["basis",  "Judged on",         (r) => r.health_basis,                       null],
+    ];
+    let totals = { sales: 0 };
+
+    function visibleRows() {
+      const list = $("onlySales").checked ? rows.filter((r) => n(r.sales_value_gross)) : rows.slice();
+      const col = COLS.find((c) => c[0] === sortKey);
+      return list.sort((a, b) => {
+        const x = col[2](a), y = col[2](b);
+        if (x === y) return 0;
+        if (x === null || x === undefined) return 1;            // empty values always last
+        if (y === null || y === undefined) return -1;
+        return (typeof x === "string" ? x.localeCompare(y) : x - y) * sortDir;
+      });
+    }
+
+    function renderTable() {
+      const list = visibleRows();
+      totals.sales = rows.reduce((a, r) => a + (n(r.sales_value_gross) || 0), 0);
+      const head = document.createElement("tr");
+      for (const [key, label, , , cls] of COLS) {
+        const h = document.createElement("th");
+        h.textContent = label + (key === sortKey ? (sortDir < 0 ? " ▼" : " ▲") : "");
+        h.className = "sort" + (cls ? " " + cls : "") + (key === sortKey ? " on" : "");
+        h.addEventListener("click", () => {
+          if (sortKey === key) sortDir = -sortDir;
+          else { sortKey = key; sortDir = ["name", "type", "basis", "dates"].includes(key) ? 1 : -1; }
+          renderTable();
+        });
+        head.appendChild(h);
+      }
+      const out = [head];
+      for (const r of list) {
+        const tr = document.createElement("tr"); tr.className = "click";
+        tr.title = `Open ${r.branch_name}'s items in Stock health`;
+        tr.addEventListener("click", () => { location.href = "stock-health.html?branch=" + encodeURIComponent(r.branch_code); });
+        for (const [key, , , text, cls] of COLS) {
+          if (key === "risk") {
+            const c = td(tr, pctOf(risk(r), r.sellable_stock_cost), "num");
+            const f = n(r.sellable_stock_cost) ? Math.min(1, risk(r) / n(r.sellable_stock_cost)) : 0;
+            const b = document.createElement("span"); b.className = "riskbar"; b.innerHTML = "<i></i>"; b.firstChild.style.width = (100 * f).toFixed(0) + "%";
+            c.appendChild(b);
+            c.title = `${count(r.dead_items)} dead · ${count(r.very_slow_items)} very slow · ${count(r.slow_items)} slow items`;
+          } else if (key === "basis") {
+            const c = document.createElement("td"); const s = document.createElement("span");
+            s.className = "pill b-" + r.health_basis; s.textContent = r.health_basis === "BRANCH" ? "own sales" : "chain sales";
+            c.appendChild(s); tr.appendChild(c);
+          } else {
+            const c = td(tr, text(r), cls);
+            if (key === "dead") c.title = `${count(r.dead_items)} items`;
+            if (key === "vslow") c.title = `${count(r.very_slow_items)} items`;
+            if (key === "slow") c.title = `${count(r.slow_items)} items`;
+            if (key === "name") c.dir = "auto";
+          }
+        }
+        out.push(tr);
+      }
+      // total row (exact sums; ratios recalculated from the totals)
+      const T = {}; ["sales_value_gross", "profit_reported", "cost_of_sales", "sellable_stock_cost", "dead_cost", "very_slow_cost", "slow_cost", "excess_cost"]
+        .forEach((k) => { T[k] = sumText(list, k); });
+      const tr = document.createElement("tr"); tr.className = "total";
+      const sales = n(T.sales_value_gross), profit = n(T.profit_reported);
+      const cells = {
+        name: list.length === rows.length ? "All branches" : `${list.length} branches shown`, type: "", dates: "", days: "",
+        sales: egp(T.sales_value_gross), share: pctOf(sales, totals.sales), profit: egp(T.profit_reported),
+        margin: sales ? (100 * profit / sales).toFixed(2) + "%" : "—", perday: "", items: "",
+        stock: egp(T.sellable_stock_cost), sdays: "", ros: "",
+        dead: egp(T.dead_cost), vslow: egp(T.very_slow_cost), slow: egp(T.slow_cost),
+        risk: pctOf(n(T.dead_cost) + n(T.very_slow_cost) + n(T.slow_cost), T.sellable_stock_cost), excess: egp(T.excess_cost), basis: "",
+      };
+      for (const [key, , , , cls] of COLS) td(tr, cells[key], cls);
+      out.push(tr);
+      $("branchTable").replaceChildren(...out);
+
+      $("rankNote").innerHTML = "";
+      $("rankNote").append(
+        "* Profit and margin are exactly as SofTech reports them: sales include VAT on taxable (non-medicine) items, so this margin is not net of VAT. " +
+        "Days of stock = sellable stock at cost ÷ (sales − profit) per day. Return on stock = profit per year (profit × 365 ÷ days) ÷ sellable stock at cost. " +
+        `Dead / very slow / slow use the Stock health rules. “Own sales” = judged on the branch's own sales (it has at least ${count(meta.min_days)} days of branch files); ` +
+        "“chain sales” = judged on chain-wide sales until then. Note: the item list in Stock health groups items by chain-wide sales, so its groups can differ from this table for branches judged on their own sales. " +
+        "Sales include service/fee lines; units and items sold exclude them. Ratios are calculated figures, shown rounded.");
+    }
+
+    // ---------- sales by period ----------
+    function renderPeriods() {
+      const t = $("periodTable");
+      if (!periods.length) { $("periodCard").hidden = true; return; }
+      $("periodCard").hidden = false;
+      const metric = $("pMetric").value;
+      const keyOf = (p) => p.period_from + "|" + p.period_to;
+      const cols = [...new Set(periods.map(keyOf))].sort();
+      const names = Object.fromEntries(rows.map((r) => [r.branch_code, r.branch_name]));
+      const codes = [...new Set(periods.map((p) => p.branch_code))]
+        .sort((a, b) => (n(rows.find((r) => r.branch_code === b)?.sales_value_gross) || 0) - (n(rows.find((r) => r.branch_code === a)?.sales_value_gross) || 0));
+      const cell = {}; periods.forEach((p) => { cell[p.branch_code + "#" + keyOf(p)] = p; });
+      const label = (k) => {
+        const [f, to] = k.split("|"), fd = new Date(f + "T00:00:00"), td_ = new Date(to + "T00:00:00");
+        const fullMonth = fd.getDate() === 1 && f.slice(0, 7) === to.slice(0, 7) && new Date(td_.getFullYear(), td_.getMonth() + 1, 0).getDate() === td_.getDate();
+        return fullMonth ? fd.toLocaleDateString("en-GB", { month: "short", year: "numeric" }) : `${shortDay(f)} → ${day(to)}`;
+      };
+      const show = (sales, profit, units) => metric === "sales" ? egp(sales) : metric === "profit" ? egp(profit)
+        : metric === "units" ? qty(units) : (n(sales) ? (100 * n(profit) / n(sales)).toFixed(2) + "%" : "—");
+
+      const head = document.createElement("tr");
+      const h0 = document.createElement("th"); h0.textContent = "Branch"; head.appendChild(h0);
+      cols.forEach((k) => { const h = document.createElement("th"); h.className = "num"; h.textContent = label(k); h.title = k.replace("|", " → "); head.appendChild(h); });
+      const hT = document.createElement("th"); hT.className = "num"; hT.textContent = "Total"; head.appendChild(hT);
+      const out = [head];
+      for (const code of codes) {
+        const tr = document.createElement("tr");
+        const c0 = td(tr, names[code] || code); c0.dir = "auto";
+        const mine = periods.filter((p) => p.branch_code === code);
+        for (const k of cols) {
+          const p = cell[code + "#" + k];
+          if (p) td(tr, show(p.sales_value_gross, p.profit_reported, p.units_sold), "num");
+          else td(tr, "—", "num dim");
+        }
+        td(tr, show(sumText(mine, "sales_value_gross"), sumText(mine, "profit_reported"), sumText(mine, "units_sold")), "num");
+        out.push(tr);
+      }
+      const tr = document.createElement("tr"); tr.className = "total"; td(tr, "All branches");
+      for (const k of cols) {
+        const these = periods.filter((p) => keyOf(p) === k);
+        td(tr, show(sumText(these, "sales_value_gross"), sumText(these, "profit_reported"), sumText(these, "units_sold")), "num");
+      }
+      td(tr, show(sumText(periods, "sales_value_gross"), sumText(periods, "profit_reported"), sumText(periods, "units_sold")), "num");
+      out.push(tr);
+      t.replaceChildren(...out);
+    }
+
+    // ---------- downloads ----------
+    // Money and quantities keep every decimal stored in the database (CSV: exact text);
+    // ratios (margin, days of stock, return on stock, sales per day) are calculated and rounded.
+    const r = (x, d) => (x === null || x === undefined || x === "" ? "" : Number(x).toFixed(d));
+    function branchRows() {
+      return visibleRows().map((x) => ({
+        "Branch code": x.branch_code,
+        "Branch": x.branch_name,
+        "Type": typeName(x.branch_type),
+        "Sales from": x.sales_from || "",
+        "Sales to": x.sales_to || "",
+        "Days with branch sales": x.sales_days ?? 0,
+        "Sales incl. VAT (EGP)": x.sales_value_gross ?? "",
+        "Profit as reported (EGP)": x.profit_reported ?? "",
+        "Margin as reported (%)": x.margin_pct_reported === null ? "" : r(100 * Number(x.margin_pct_reported), 4),
+        "Sales minus profit (EGP)": x.cost_of_sales ?? "",
+        "Sales per day (EGP)": r(x.sales_per_day, 2),
+        "Units sold (excl. fee lines)": x.units_sold ?? "",
+        "Items sold": x.items_sold ?? 0,
+        "Fee / service lines (EGP)": x.fee_value ?? "",
+        "Sellable stock at cost (EGP)": x.sellable_stock_cost ?? "",
+        "Sellable stock at selling price (EGP)": x.sellable_stock_retail ?? "",
+        "Not-sellable stock at cost (EGP)": x.not_sellable_cost ?? "",
+        "Days of stock": r(x.stock_days, 1),
+        "Return on stock (per year)": r(x.return_on_stock, 4),
+        "Dead stock (EGP)": x.dead_cost ?? "",
+        "Dead items": x.dead_items ?? 0,
+        "Very slow stock (EGP)": x.very_slow_cost ?? "",
+        "Very slow items": x.very_slow_items ?? 0,
+        "Slow stock (EGP)": x.slow_cost ?? "",
+        "Slow items": x.slow_items ?? 0,
+        "Healthy stock (EGP)": x.healthy_cost ?? "",
+        "Excess stock (EGP)": r(x.excess_cost, 2),
+        "Stock judged on": x.health_basis === "BRANCH" ? "own sales" : "chain sales",
+      }));
+    }
+    function periodRows() {
+      const names = Object.fromEntries(rows.map((x) => [x.branch_code, x.branch_name]));
+      return periods.map((p) => ({
+        "Branch code": p.branch_code, "Branch": names[p.branch_code] || p.branch_code,
+        "Period from": p.period_from, "Period to": p.period_to,
+        "Sales incl. VAT (EGP)": p.sales_value_gross ?? "", "Profit as reported (EGP)": p.profit_reported ?? "",
+        "Units sold (excl. fee lines)": p.units_sold ?? "", "Lines": p.lines ?? 0,
+      }));
+    }
+    const fileName = (ext) => `bloom_branch_report_${meta ? meta.snapshot_date : ""}.${ext}`;
+    function toCsv(list) {
+      if (!list.length) return "";
+      const cols = Object.keys(list[0]);
+      const q = (v) => { const s = String(v ?? ""); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+      return "﻿" + [cols.map(q).join(","), ...list.map((x) => cols.map((c) => q(x[c])).join(","))].join("\r\n") + "\r\n";
+    }
+    function downloadCsv() {
+      const blob = new Blob([toCsv(branchRows())], { type: "text/csv;charset=utf-8" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = fileName("csv"); a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }
+    const TEXT_COLS = ["Branch code", "Branch", "Type", "Sales from", "Sales to", "Stock judged on", "Period from", "Period to"];
+    function sheet(list) {
+      const out = list.map((x) => { const o = { ...x }; for (const c of Object.keys(o)) if (!TEXT_COLS.includes(c)) o[c] = o[c] === "" ? null : Number(o[c]); return o; });
+      const ws = XLSX.utils.json_to_sheet(out);
+      ws["!cols"] = Object.keys(out[0] || {}).map((c) => ({ wch: Math.max(10, Math.min(40, c.length + 2)) }));
+      return ws;
+    }
+    function buildWorkbook() {
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, sheet(branchRows()), "Branches");
+      if (periods.length) XLSX.utils.book_append_sheet(wb, sheet(periodRows()), "By period");
+      return wb;
+    }
+    function downloadXlsx() {
+      if (!window.XLSX) { alert("The Excel library did not load — use the CSV download instead."); return; }
+      XLSX.writeFile(buildWorkbook(), fileName("xlsx"));
+    }
+
+    // ---------- events ----------
+    $("onlySales").addEventListener("change", renderTable);
+    $("pMetric").addEventListener("change", renderPeriods);
+    $("dlCsv").addEventListener("click", downloadCsv);
+    $("dlXlsx").addEventListener("click", downloadXlsx);
+    BloomAuth.onReady(loadAll);
+  </script>
+</body>
+</html>

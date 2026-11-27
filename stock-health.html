@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bloom — Stock Health</title>
+
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --good: #34d399;
+      --bad: #f87171;
+      --warn: #fbbf24;
+      --line: #334155;
+      --dead: #f87171;
+      --vslow: #fb923c;
+      --slow: #fbbf24;
+      --low: #38bdf8;
+      --oos: #c084fc;
+      --healthy: #34d399;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 32px 16px;
+    }
+    .wrap { max-width: 1300px; margin: 0 auto; }
+    a { color: var(--accent); }
+    .nav { display: flex; flex-wrap: wrap; gap: 18px; margin-bottom: 12px; }
+    .nav a { text-decoration: none; }
+    header { text-align: center; margin-bottom: 8px; }
+    h1 { font-size: 1.8rem; margin: 0 0 4px; }
+    h2 { font-size: 1.1rem; margin: 0 0 12px; }
+    .subtitle { color: var(--muted); margin: 0; font-size: 0.9rem; }
+
+    #status {
+      margin: 16px auto 0; padding: 10px 16px; border-radius: 10px; max-width: 700px;
+      background: var(--card); border: 1px solid var(--line); text-align: center;
+    }
+    #status.ok  { border-color: var(--good); color: var(--good); }
+    #status.err { border-color: var(--bad);  color: #fca5a5; }
+
+    .grid { display: grid; gap: 14px; margin-top: 18px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+    .stat {
+      background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--c, var(--line));
+      border-radius: 14px; padding: 14px 16px; cursor: pointer;
+    }
+    .stat:hover { filter: brightness(1.1); }
+    .stat .label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: .04em; }
+    .stat .value { font-size: clamp(1.05rem, 1.8vw, 1.45rem); font-weight: 700; margin-top: 6px; overflow-wrap: anywhere; }
+    .stat .sub { color: var(--muted); font-size: 0.8rem; margin-top: 4px; }
+
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin-top: 18px; }
+    .rules { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; color: var(--muted); font-size: 0.88rem; }
+    .rules b { color: var(--text); }
+    .linkbtn { background: none; border: none; color: var(--accent); cursor: pointer; font-size: 0.88rem; text-decoration: underline; padding: 0; }
+    #settingsForm { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-top: 14px; }
+    #settingsForm label { color: var(--muted); font-size: 0.85rem; display: block; }
+    #settingsForm input { display: block; width: 100%; margin-top: 5px; }
+    select, input[type=text], input[type=number] {
+      background: #0b1222; color: var(--text); border: 1px solid var(--line);
+      border-radius: 10px; padding: 9px 11px; font-size: 0.9rem;
+    }
+    button.main {
+      background: var(--accent); color: #06283d; border: none;
+      padding: 9px 18px; border-radius: 10px; font-size: 0.9rem; font-weight: 600; cursor: pointer;
+    }
+    button.main:hover { filter: brightness(1.08); }
+    button.main:disabled { opacity: 0.45; cursor: not-allowed; }
+    #settingsMsg { margin-top: 10px; font-size: 0.88rem; }
+
+    .table-wrap { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; font-size: 0.84rem; }
+    th, td { padding: 8px 9px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--line); }
+    th { color: var(--muted); font-weight: 600; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    td.item { max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+    td.where { max-width: 260px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+    tr.click { cursor: pointer; }
+    tr.click:hover td { background: rgba(56, 189, 248, 0.07); }
+    tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
+    tr.sel td { background: rgba(56, 189, 248, 0.12); }
+
+    .pill { display: inline-block; border-radius: 999px; padding: 2px 9px; font-size: 0.75rem; font-weight: 600; border: 1px solid; }
+    .g-DEAD { color: var(--dead); border-color: var(--dead); }
+    .g-VERY_SLOW { color: var(--vslow); border-color: var(--vslow); }
+    .g-SLOW { color: var(--slow); border-color: var(--slow); }
+    .g-LOW_COVER { color: var(--low); border-color: var(--low); }
+    .g-OUT_OF_STOCK { color: var(--oos); border-color: var(--oos); }
+    .g-HEALTHY { color: var(--healthy); border-color: var(--healthy); }
+
+    .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+    .filters input[type=text] { min-width: 220px; }
+    .spacer { flex: 1; }
+    #itemInfo { color: var(--muted); font-size: 0.85rem; margin: 6px 0 10px; }
+    .note { color: var(--muted); font-size: 0.8rem; margin-top: 10px; }
+    footer { text-align: center; color: var(--muted); font-size: 0.8rem; margin-top: 30px; }
+  </style>
+</head>
+<body>
+  <div class="wrap" data-protected hidden>
+    <div class="nav">
+      <a href="index.html">← Dashboard</a>
+      <a href="upload.html">⬆ Check &amp; upload a file</a>
+      <a href="sales-upload.html">🧾 Upload sales</a>
+      <a href="history-upload.html">🗓️ Upload 2025</a>
+      <a href="history.html">🕘 Upload history</a>
+      <a href="branches.html">🏬 Branch report</a>
+      <a href="suppliers.html">🏭 Suppliers</a>
+      <a href="trends.html">📈 Trends</a>
+      <a href="purchases.html">🛒 Purchases</a>
+    </div>
+    <header>
+      <h1>📉 Stock Health</h1>
+      <p class="subtitle" id="metaLine">Slow-moving, dead and low-cover stock</p>
+    </header>
+
+    <div id="status">Loading…</div>
+
+    <!-- summary cards (click one to filter the item list) -->
+    <div class="grid" id="cards"></div>
+
+    <!-- rules + settings -->
+    <div class="card">
+      <div class="rules" id="rules"></div>
+      <div id="settingsBox" hidden>
+        <form id="settingsForm" onsubmit="return false">
+          <label>Slow = more than … days of cover<input id="sSlow" type="number" min="1" max="3650" step="1" /></label>
+          <label>Very slow = more than … days<input id="sVery" type="number" min="1" max="3650" step="1" /></label>
+          <label>Excess = stock above … days<input id="sExcess" type="number" min="1" max="3650" step="1" /></label>
+          <label>Low cover = fewer than … days<input id="sLow" type="number" min="1" max="365" step="1" /></label>
+          <label>Check low cover for classes<input id="sAbc" type="text" placeholder="A or A,B" /></label>
+        </form>
+        <div style="margin-top:12px"><button class="main" id="saveSettings">Save &amp; recalculate</button></div>
+        <div id="settingsMsg"></div>
+      </div>
+    </div>
+
+    <!-- per branch -->
+    <div class="card">
+      <h2>By branch — sellable stock at cost (click a branch to filter the items)</h2>
+      <div class="table-wrap"><table id="branchTable"></table></div>
+      <p class="note">Health groups here are worked out from chain-wide sales, then applied to each branch's stock. "At risk" = dead + very slow + slow.
+        The <a href="branches.html">Branch report</a> judges a branch on its own sales once it has enough days of branch sales files.</p>
+    </div>
+
+    <!-- items -->
+    <div class="card" id="itemsCard">
+      <h2>Items</h2>
+      <div class="filters">
+        <input id="fSearch" type="text" placeholder="Search code or item name…" />
+        <select id="fGroup">
+          <option value="">All groups</option>
+          <option value="RISK">At risk (dead + very slow + slow)</option>
+          <option value="DEAD">Dead</option>
+          <option value="VERY_SLOW">Very slow</option>
+          <option value="SLOW">Slow</option>
+          <option value="LOW_COVER">Low cover</option>
+          <option value="OUT_OF_STOCK">Out of stock</option>
+          <option value="HEALTHY">Healthy</option>
+        </select>
+        <select id="fAbc">
+          <option value="">All classes</option>
+          <option value="A">Class A</option>
+          <option value="B">Class B</option>
+          <option value="C">Class C</option>
+          <option value="-">No sales</option>
+        </select>
+        <select id="fBranch"><option value="">All branches</option></select>
+        <select id="fSort">
+          <option value="excess">Sort: excess value</option>
+          <option value="value">Sort: stock value</option>
+          <option value="cover">Sort: days of cover</option>
+          <option value="sold">Sort: units sold</option>
+          <option value="code">Sort: item code</option>
+        </select>
+        <span class="spacer"></span>
+        <button class="main" id="dlXlsx" disabled>⬇ Excel</button>
+        <button class="main" id="dlCsv" disabled>⬇ CSV</button>
+      </div>
+      <div id="itemInfo">Loading items…</div>
+      <div class="table-wrap"><table id="itemTable"></table></div>
+      <p class="note">The screen shows the first 200 rows; the downloads contain every row that matches the filters. Values are at cost (excl. VAT). Days of cover and excess are calculated figures, shown rounded.</p>
+    </div>
+
+    <footer>🔒 Team sign-in required · recalculated automatically after every upload</footer>
+  </div>
+
+  <!-- Supabase library, shared settings and the shared login gate -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="auth.js"></script>
+  <!-- SheetJS: builds the Excel download -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const GROUPS = {
+      DEAD:         { name: "Dead",         color: "var(--dead)",    help: "in sellable stock, no sales in the period" },
+      VERY_SLOW:    { name: "Very slow",    color: "var(--vslow)",   help: "" },
+      SLOW:         { name: "Slow",         color: "var(--slow)",    help: "" },
+      LOW_COVER:    { name: "Low cover",    color: "var(--low)",     help: "" },
+      OUT_OF_STOCK: { name: "Out of stock", color: "var(--oos)",     help: "" },
+      HEALTHY:      { name: "Healthy",      color: "var(--healthy)", help: "" },
+    };
+    const ITEM_COLS = "item_code,item_description,abc_class,health_class,sellable_qty::text,sellable_value_cost::text," +
+      "sellable_value_retail::text,not_sellable_qty::text,not_sellable_value_cost::text,units_sold::text,sales_value::text," +
+      "daily_units::text,days_of_cover::text,excess_value_cost::text,branches_with_stock,stock_by_branch";
+    const PAGE = 1000;           // Supabase returns at most 1,000 rows per request
+    const SHOW = 200;            // rows drawn on screen
+
+    let meta = null, summary = [], branches = [], items = [], branchName = {}, selectedBranch = "";
+
+    // ---------- formatting (display only — the database keeps exact values) ----------
+    const n = (x) => (x === null || x === undefined || x === "" ? null : Number(x));
+    const count = (x) => (n(x) === null ? "—" : n(x).toLocaleString("en-US"));
+    const egp = (x) => (n(x) === null ? "—" : "EGP " + n(x).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    const egpShort = (x) => {
+      const v = n(x); if (v === null) return "—";
+      if (Math.abs(v) >= 1e6) return "EGP " + (v / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2 }) + "M";
+      if (Math.abs(v) >= 1e3) return "EGP " + (v / 1e3).toLocaleString("en-US", { maximumFractionDigits: 1 }) + "K";
+      return "EGP " + v.toLocaleString("en-US", { maximumFractionDigits: 2 });
+    };
+    const qty = (x) => (n(x) === null ? "—" : n(x).toLocaleString("en-US", { maximumFractionDigits: 3 }));
+    const days = (x) => (n(x) === null ? "—" : n(x).toLocaleString("en-US", { maximumFractionDigits: 1 }));
+    const pct = (a, b) => (n(b) ? (100 * n(a) / n(b)).toFixed(1) + "%" : "—");
+    const day = (d) => d ? new Date(d + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—";
+    const when = (iso) => iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+    const pill = (g) => { const s = document.createElement("span"); s.className = "pill g-" + g; s.textContent = (GROUPS[g] || { name: g }).name; return s; };
+    function setStatus(msg, kind) { $("status").textContent = msg; $("status").className = kind || ""; }
+
+    function td(tr, text, cls) { const c = document.createElement("td"); c.textContent = text; if (cls) c.className = cls; tr.appendChild(c); return c; }
+    function th(tr, text, cls) { const c = document.createElement("th"); c.textContent = text; if (cls) c.className = cls; tr.appendChild(c); return c; }
+
+    // ---------- loading ----------
+    async function loadAll() {
+      setStatus("Loading…");
+      const [m, s, b] = await Promise.all([
+        window.db.from("stock_health_meta").select("*").maybeSingle(),
+        window.db.from("stock_health_summary").select("health_class,sort_order,items,value_cost::text,excess_value_cost::text").order("sort_order"),
+        window.db.from("stock_health_branch").select("*").order("sellable_value_cost", { ascending: false }),
+      ]);
+      const err = m.error || s.error || b.error;
+      if (err) { console.error(err); return setStatus("⚠️ Could not load stock health: " + err.message, "err"); }
+      if (!m.data) return setStatus("⚠️ Stock health has not been calculated yet. Run db/15_stock_health.sql once.", "err");
+      meta = m.data; summary = s.data || []; branches = b.data || [];
+      branchName = Object.fromEntries(branches.map((x) => [x.branch_code, x.branch_name]));
+      renderMeta(); renderCards(); renderRules(); renderBranches(); fillBranchFilter();
+      const wanted = new URLSearchParams(location.search).get("branch");          // from the branch report
+      if (wanted && branchName[wanted] && !selectedBranch) { $("fBranch").value = wanted; onBranchFilter(); }
+      setStatus(`✅ Recalculated ${when(meta.refreshed_at)}`, "ok");
+      await loadItems();
+    }
+
+    async function loadItems() {
+      items = [];
+      $("dlXlsx").disabled = $("dlCsv").disabled = true;
+      for (let from = 0; ; from += PAGE) {
+        $("itemInfo").textContent = `Loading items… ${count(items.length)}`;
+        const { data, error } = await window.db.from("stock_health_item").select(ITEM_COLS)
+          .order("item_code").range(from, from + PAGE - 1);
+        if (error) { console.error(error); $("itemInfo").textContent = "⚠️ Could not load items: " + error.message; return; }
+        items.push(...data);
+        if (data.length < PAGE) break;
+      }
+      $("dlXlsx").disabled = $("dlCsv").disabled = false;
+      renderItems();
+    }
+
+    // ---------- header, cards, rules ----------
+    function renderMeta() {
+      $("metaLine").textContent = `Stock snapshot ${day(meta.snapshot_date)} · sales ${day(meta.sales_from)} → ${day(meta.sales_to)} ` +
+        `(${count(meta.sales_days)} days) · sellable stock ${egp(meta.total_sellable_value)}`;
+    }
+
+    function renderCards() {
+      const by = Object.fromEntries(summary.map((x) => [x.health_class, x]));
+      const total = n(meta.total_sellable_value) || 0;
+      const excessAll = summary.reduce((a, x) => a + n(x.excess_value_cost), 0);
+      const cards = [];
+      const mk = (key, label, value, sub, color, filter) => {
+        const d = document.createElement("div"); d.className = "stat"; d.style.setProperty("--c", color);
+        d.innerHTML = '<div class="label"></div><div class="value"></div><div class="sub"></div>';
+        d.children[0].textContent = label; d.children[1].textContent = value; d.children[2].textContent = sub;
+        d.addEventListener("click", () => { $("fGroup").value = filter; renderItems(); $("itemsCard").scrollIntoView({ behavior: "smooth" }); });
+        cards.push(d);
+      };
+      for (const g of ["DEAD", "VERY_SLOW", "SLOW"]) {
+        const x = by[g] || { items: 0, value_cost: 0, excess_value_cost: 0 };
+        mk(g, GROUPS[g].name, egpShort(x.value_cost),
+           `${count(x.items)} items · ${pct(x.value_cost, total)} of sellable stock · excess ${egpShort(x.excess_value_cost)}`, GROUPS[g].color, g);
+      }
+      mk("EXCESS", `Excess above ${days(meta.excess_days)} days`, egpShort(excessAll),
+         `stock value beyond ${days(meta.excess_days)} days of sales (dead stock counts in full)`, "var(--warn)", "RISK");
+      const lc = by.LOW_COVER || { items: 0, value_cost: 0 }, oos = by.OUT_OF_STOCK || { items: 0 };
+      mk("LOW_COVER", "Low cover", count(lc.items) + " items",
+         `class ${meta.low_cover_abc} items with < ${days(meta.low_cover_days)} days left — reorder`, GROUPS.LOW_COVER.color, "LOW_COVER");
+      mk("OUT_OF_STOCK", "Out of stock", count(oos.items) + " items",
+         `class ${meta.low_cover_abc} items sold in the period, no sellable stock now`, GROUPS.OUT_OF_STOCK.color, "OUT_OF_STOCK");
+      const h = by.HEALTHY || { items: 0, value_cost: 0 };
+      mk("HEALTHY", "Healthy", egpShort(h.value_cost), `${count(h.items)} items · ${pct(h.value_cost, total)} of sellable stock`, GROUPS.HEALTHY.color, "HEALTHY");
+      $("cards").replaceChildren(...cards);
+    }
+
+    function renderRules() {
+      const r = $("rules");
+      r.replaceChildren();
+      const add = (t, b) => { const s = document.createElement("span"); s.append(t); if (b !== undefined) { const bb = document.createElement("b"); bb.textContent = b; s.append(bb); } r.append(s); };
+      add("Rules: slow > ", days(meta.slow_days) + " days");
+      add("· very slow > ", days(meta.very_slow_days) + " days");
+      add("· excess above ", days(meta.excess_days) + " days");
+      add("· low cover < ", `${days(meta.low_cover_days)} days (class ${meta.low_cover_abc})`);
+      add("· class A = first ", Math.round(n(meta.abc_a_share) * 100) + "% of sales value");
+      const btn = document.createElement("button"); btn.className = "linkbtn"; btn.type = "button";
+      btn.textContent = BloomAuth.hasRole("admin") ? "⚙ Change rules" : "⚙ Rules (admins can change them)";
+      btn.addEventListener("click", () => { $("settingsBox").hidden = !$("settingsBox").hidden; });
+      r.append(btn);
+      $("sSlow").value = n(meta.slow_days); $("sVery").value = n(meta.very_slow_days);
+      $("sExcess").value = n(meta.excess_days); $("sLow").value = n(meta.low_cover_days); $("sAbc").value = meta.low_cover_abc;
+      const admin = BloomAuth.hasRole("admin");
+      ["sSlow", "sVery", "sExcess", "sLow", "sAbc", "saveSettings"].forEach((id) => { $(id).disabled = !admin; });
+      $("settingsMsg").textContent = admin ? "" : "Only admins can change these rules.";
+      $("settingsMsg").style.color = "var(--muted)";
+    }
+
+    async function saveSettings() {
+      const args = {
+        p_slow_days: Number($("sSlow").value), p_very_slow_days: Number($("sVery").value),
+        p_excess_days: Number($("sExcess").value), p_low_cover_days: Number($("sLow").value),
+        p_low_cover_abc: $("sAbc").value,
+      };
+      $("saveSettings").disabled = true;
+      $("settingsMsg").style.color = "var(--muted)";
+      $("settingsMsg").textContent = "Saving and recalculating…";
+      const { error } = await window.db.rpc("update_health_settings", args);
+      $("saveSettings").disabled = false;
+      if (error) { $("settingsMsg").style.color = "#fca5a5"; $("settingsMsg").textContent = "⚠️ " + error.message; return; }
+      $("settingsMsg").style.color = "var(--good)";
+      $("settingsMsg").textContent = "✅ Saved — results recalculated.";
+      await loadAll();
+    }
+
+    // ---------- branch table ----------
+    function renderBranches() {
+      const t = $("branchTable");
+      const head = document.createElement("tr");
+      ["Branch", "Type", "Sellable stock", "Dead", "Very slow", "Slow", "Healthy", "At risk", "Excess", "Not sellable"]
+        .forEach((h, i) => th(head, h, i >= 2 ? "num" : ""));
+      const rows = [head];
+      const tot = { s: 0, d: 0, v: 0, l: 0, h: 0, e: 0, x: 0 };
+      for (const b of branches) {
+        const tr = document.createElement("tr"); tr.className = "click" + (selectedBranch === b.branch_code ? " sel" : "");
+        const risk = n(b.dead_value_cost) + n(b.very_slow_value_cost) + n(b.slow_value_cost);
+        td(tr, b.branch_name); td(tr, (b.branch_type || "").replace("_", " ").toLowerCase());
+        td(tr, egp(b.sellable_value_cost), "num"); td(tr, egp(b.dead_value_cost), "num");
+        td(tr, egp(b.very_slow_value_cost), "num"); td(tr, egp(b.slow_value_cost), "num");
+        td(tr, egp(b.healthy_value_cost), "num"); td(tr, pct(risk, b.sellable_value_cost), "num");
+        td(tr, egp(b.excess_value_cost), "num"); td(tr, egp(b.not_sellable_value_cost), "num");
+        tr.title = "Show this branch's items";
+        tr.addEventListener("click", () => { $("fBranch").value = selectedBranch === b.branch_code ? "" : b.branch_code; onBranchFilter(); });
+        rows.push(tr);
+        tot.s += n(b.sellable_value_cost); tot.d += n(b.dead_value_cost); tot.v += n(b.very_slow_value_cost);
+        tot.l += n(b.slow_value_cost); tot.h += n(b.healthy_value_cost); tot.e += n(b.excess_value_cost); tot.x += n(b.not_sellable_value_cost);
+      }
+      const tr = document.createElement("tr"); tr.className = "total";
+      td(tr, "All branches"); td(tr, "");
+      [tot.s, tot.d, tot.v, tot.l, tot.h].forEach((v) => td(tr, egp(v), "num"));
+      td(tr, pct(tot.d + tot.v + tot.l, tot.s), "num"); td(tr, egp(tot.e), "num"); td(tr, egp(tot.x), "num");
+      rows.push(tr);
+      t.replaceChildren(...rows);
+    }
+
+    function fillBranchFilter() {
+      const sel = $("fBranch"), keep = sel.value;
+      sel.replaceChildren(new Option("All branches", ""), ...branches.map((b) => new Option(b.branch_name, b.branch_code)));
+      sel.value = keep;
+    }
+    function onBranchFilter() { selectedBranch = $("fBranch").value; renderBranches(); renderItems(); }
+
+    // ---------- item list ----------
+    function filtered() {
+      const q = $("fSearch").value.trim().toLowerCase();
+      const g = $("fGroup").value, abc = $("fAbc").value, br = $("fBranch").value;
+      const list = items.filter((x) =>
+        (!q || x.item_code.toLowerCase().includes(q) || (x.item_description || "").toLowerCase().includes(q)) &&
+        (!g || (g === "RISK" ? ["DEAD", "VERY_SLOW", "SLOW"].includes(x.health_class) : x.health_class === g)) &&
+        (!abc || (abc === "-" ? !x.abc_class : x.abc_class === abc)) &&
+        (!br || (x.stock_by_branch && x.stock_by_branch[br] !== undefined)));
+      const key = $("fSort").value;
+      const num = (v) => (v === null || v === undefined ? -Infinity : Number(v));
+      const sorters = {
+        excess: (a, b) => num(b.excess_value_cost) - num(a.excess_value_cost),
+        value: (a, b) => num(b.sellable_value_cost) - num(a.sellable_value_cost),
+        cover: (a, b) => num(b.days_of_cover) - num(a.days_of_cover),
+        sold: (a, b) => num(b.units_sold) - num(a.units_sold),
+        code: (a, b) => a.item_code.localeCompare(b.item_code, "en", { numeric: true }),
+      };
+      return list.sort(sorters[key]);
+    }
+
+    const whereText = (x) => x.stock_by_branch
+      ? Object.entries(x.stock_by_branch).sort((a, b) => b[1] - a[1]).map(([c, q]) => `${branchName[c] || c}: ${qty(q)}`).join("; ")
+      : "";
+
+    function renderItems() {
+      const list = filtered();
+      const br = $("fBranch").value;
+      const val = list.reduce((a, x) => a + (n(x.sellable_value_cost) || 0), 0);
+      const ex = list.reduce((a, x) => a + (n(x.excess_value_cost) || 0), 0);
+      $("itemInfo").textContent = (br
+          ? `${count(list.length)} items held at ${branchName[br] || br} · the values below are each item's chain-wide total ` +
+            `(${egp(val)}); ${branchName[br] || br}'s own share is in the branch table above`
+          : `${count(list.length)} items · sellable stock ${egp(val)} · excess ${egp(ex)}`) +
+        (list.length > SHOW ? ` — showing the first ${SHOW}` : "");
+      const head = document.createElement("tr");
+      const cols = ["Code", "Item", "Class", "Group", "Sellable qty", "Value at cost", "Units sold", "Per day", "Days of cover", "Excess"];
+      if (br) cols.push(`Qty in ${branchName[br] || br}`);
+      cols.push("Where the sellable stock is");
+      cols.forEach((h, i) => th(head, h, i >= 4 && h !== "Where the sellable stock is" ? "num" : ""));
+      const rows = [head];
+      for (const x of list.slice(0, SHOW)) {
+        const tr = document.createElement("tr");
+        td(tr, x.item_code);
+        const it = td(tr, x.item_description || "", "item"); it.title = x.item_description || ""; it.dir = "auto";
+        td(tr, x.abc_class || "–");
+        const g = document.createElement("td"); g.appendChild(pill(x.health_class)); tr.appendChild(g);
+        td(tr, qty(x.sellable_qty), "num"); td(tr, egp(x.sellable_value_cost), "num");
+        td(tr, qty(x.units_sold), "num"); td(tr, x.daily_units === null ? "—" : n(x.daily_units).toFixed(2), "num");
+        td(tr, days(x.days_of_cover), "num"); td(tr, egp(x.excess_value_cost), "num");
+        if (br) td(tr, qty(x.stock_by_branch && x.stock_by_branch[br]), "num");
+        const w = td(tr, whereText(x), "where"); w.title = w.textContent; w.dir = "auto";
+        rows.push(tr);
+      }
+      $("itemTable").replaceChildren(...rows);
+    }
+
+    // ---------- downloads (all rows matching the filters) ----------
+    // Money and quantities keep every decimal stored in the database (CSV: exact text);
+    // days of cover / per-day rate / excess are calculated figures and are rounded.
+    const r2 = (x) => (x === null || x === undefined ? "" : Number(x).toFixed(2));
+    const r3 = (x) => (x === null || x === undefined ? "" : Number(x).toFixed(3));
+    const r1 = (x) => (x === null || x === undefined ? "" : Number(x).toFixed(1));
+    function exportRows() {
+      const br = $("fBranch").value;
+      return filtered().map((x) => ({
+        ...(br ? { [`Qty in ${branchName[br] || br}`]: x.stock_by_branch && x.stock_by_branch[br] !== undefined ? String(x.stock_by_branch[br]) : "" } : {}),
+        "Item code": x.item_code,
+        "Item": x.item_description || "",
+        "ABC class": x.abc_class || "",
+        "Health group": (GROUPS[x.health_class] || { name: x.health_class }).name,
+        "Sellable qty": x.sellable_qty ?? "",
+        "Sellable value at cost (EGP)": x.sellable_value_cost ?? "",
+        "Sellable value at selling price (EGP)": x.sellable_value_retail ?? "",
+        "Not-sellable qty": x.not_sellable_qty ?? "",
+        "Not-sellable value at cost (EGP)": x.not_sellable_value_cost ?? "",
+        "Units sold in period": x.units_sold ?? "",
+        "Sales value in period (EGP)": x.sales_value ?? "",
+        "Units per day": r3(x.daily_units),
+        "Days of cover": r1(x.days_of_cover),
+        "Excess value at cost (EGP)": r2(x.excess_value_cost),
+        "Branches with stock": x.branches_with_stock ?? 0,
+        "Where the sellable stock is": whereText(x),
+      }));
+    }
+    function fileName(ext) {
+      const parts = ["bloom_stock_health", meta ? meta.snapshot_date : ""];
+      if ($("fGroup").value) parts.push($("fGroup").value.toLowerCase());
+      if ($("fBranch").value) parts.push($("fBranch").value);
+      return parts.filter(Boolean).join("_") + "." + ext;
+    }
+    function toCsv(rows) {
+      if (!rows.length) return "";
+      const cols = Object.keys(rows[0]);
+      const q = (v) => { const s = String(v ?? ""); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+      return "﻿" + [cols.map(q).join(","), ...rows.map((r) => cols.map((c) => q(r[c])).join(","))].join("\r\n") + "\r\n";
+    }
+    function downloadCsv() {
+      const blob = new Blob([toCsv(exportRows())], { type: "text/csv;charset=utf-8" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = fileName("csv"); a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }
+    const NUMERIC_COLS = ["Sellable qty", "Sellable value at cost (EGP)", "Sellable value at selling price (EGP)", "Not-sellable qty",
+      "Not-sellable value at cost (EGP)", "Units sold in period", "Sales value in period (EGP)", "Units per day", "Days of cover",
+      "Excess value at cost (EGP)", "Branches with stock"];
+    function buildWorkbook() {
+      const rows = exportRows().map((r) => {
+        const o = { ...r };
+        for (const c of Object.keys(o)) {
+          if (NUMERIC_COLS.includes(c) || c.startsWith("Qty in ")) o[c] = o[c] === "" || o[c] === null ? null : Number(o[c]);
+        }
+        return o;
+      });
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws["!cols"] = Object.keys(rows[0] || {}).map((c) => ({ wch: Math.max(10, Math.min(45, c.length + 2)) }));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Stock health");
+      return wb;
+    }
+    function downloadXlsx() {
+      if (!window.XLSX) { alert("The Excel library did not load — use the CSV download instead."); return; }
+      XLSX.writeFile(buildWorkbook(), fileName("xlsx"));
+    }
+
+    // ---------- events ----------
+    ["fGroup", "fAbc", "fSort"].forEach((id) => $(id).addEventListener("change", renderItems));
+    $("fSearch").addEventListener("input", renderItems);
+    $("fBranch").addEventListener("change", onBranchFilter);
+    $("dlCsv").addEventListener("click", downloadCsv);
+    $("dlXlsx").addEventListener("click", downloadXlsx);
+    $("saveSettings").addEventListener("click", saveSettings);
+    BloomAuth.onReady(loadAll);
+  </script>
+</body>
+</html>

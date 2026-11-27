@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bloom — Merge suppliers</title>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --merge:#c084fc; --good:#34d399; --bad:#f87171; --warn:#fbbf24; --line:#334155; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; padding:32px 16px; }
+    .wrap { max-width:1100px; margin:0 auto; }
+    a { color:var(--accent); }
+    .nav { display:flex; flex-wrap:wrap; gap:18px; margin-bottom:12px; } .nav a { text-decoration:none; }
+    header { text-align:center; margin-bottom:8px; } h1 { font-size:1.8rem; margin:0 0 4px; } .subtitle { color:var(--muted); margin:0; }
+    .banner { border-left:4px solid var(--merge); background:#241a33; color:#ede9fe; border-radius:10px; padding:12px 16px; margin-top:16px; font-size:0.9rem; line-height:1.5; }
+    #status { margin-top:16px; padding:10px 16px; border-radius:10px; background:var(--card); border:1px solid var(--line); text-align:center; }
+    #status.ok { border-color:var(--good); color:var(--good); } #status.err { border-color:var(--bad); color:#fca5a5; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px 18px; margin-top:16px; }
+    .toolbar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+    input[type=text], select { background:#0b1222; color:var(--text); border:1px solid var(--line); border-radius:9px; padding:9px 11px; font-size:0.9rem; }
+    input[type=text] { min-width:220px; }
+    button { background:var(--accent); color:#06283d; border:none; padding:9px 15px; border-radius:9px; font-weight:600; cursor:pointer; font-size:0.88rem; }
+    button.merge { background:var(--merge); color:#2a1a3f; } button.plain { background:none; color:var(--muted); border:1px solid var(--line); }
+    button:disabled { opacity:0.45; cursor:not-allowed; filter:none; } button:hover:not(:disabled) { filter:brightness(1.08); }
+    .table-wrap { overflow-x:auto; margin-top:12px; max-height:60vh; overflow-y:auto; }
+    table { border-collapse:collapse; width:100%; font-size:0.86rem; }
+    th, td { border-bottom:1px solid var(--line); padding:8px 10px; text-align:left; white-space:nowrap; }
+    th { color:var(--muted); font-weight:600; position:sticky; top:0; background:var(--card); cursor:pointer; }
+    th.num, td.num { text-align:right; font-variant-numeric:tabular-nums; }
+    td.grp { color:var(--merge); } td.self { color:var(--muted); }
+    tr.sel td { background:#2a2440; }
+    .pill { display:inline-block; padding:1px 8px; border-radius:999px; font-size:0.74rem; border:1px solid var(--line); }
+    .note { color:var(--muted); font-size:0.82rem; margin-top:8px; } .hidden { display:none; }
+    .groups { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+    .gchip { background:#241a33; border:1px solid var(--line); border-radius:999px; padding:4px 10px; font-size:0.8rem; }
+    footer { text-align:center; color:var(--muted); font-size:0.8rem; margin-top:30px; }
+  </style>
+</head>
+<body>
+  <div class="wrap" data-protected hidden>
+    <div class="nav">
+      <a href="index.html">← Dashboard</a>
+      <a href="suppliers.html">🏭 Suppliers (sales)</a>
+      <a href="purchases.html">🛒 Purchases</a>
+    </div>
+    <header>
+      <h1>🔗 Merge suppliers</h1>
+      <p class="subtitle">Manually group names that are the same supplier — reversible, and never automatic</p>
+    </header>
+
+    <div class="banner">
+      Every name here is its own supplier <b>by default</b> — nothing is ever merged automatically.
+      Tick the names you know are the <b>same</b> supplier and merge them under one display name; they
+      then show as one supplier in the sales and purchases reports. You can <b>un-merge</b> any name or
+      <b>undo</b> the last change at any time. Names you keep apart (e.g. a supplier's local vs imported
+      arms) stay apart.
+    </div>
+
+    <div id="status">Loading…</div>
+
+    <div id="main" class="hidden">
+      <div class="card">
+        <div class="toolbar">
+          <input type="text" id="search" placeholder="🔎 Filter names…" />
+          <span id="selInfo" class="dim" style="color:var(--muted)">0 selected</span>
+          <span style="flex:1"></span>
+          <input type="text" id="groupName" list="groupList" placeholder="Merge into group name…" />
+          <datalist id="groupList"></datalist>
+          <button class="merge" id="mergeBtn" type="button" disabled>🔗 Merge selected</button>
+          <button class="plain" id="unmergeBtn" type="button" disabled>✂ Un-merge selected</button>
+          <button class="plain" id="undoBtn" type="button">↩ Undo last</button>
+        </div>
+        <div id="adminMsg" class="note warn" style="color:var(--warn)"></div>
+        <div class="groups" id="groups"></div>
+        <div class="table-wrap"><table id="tbl"></table></div>
+        <p class="note">Tip: tick two or more names, type a display name (or pick an existing group), then Merge. Totals never change — merging only regroups.</p>
+      </div>
+    </div>
+
+    <footer>🔒 Admin sign-in required to merge · merging regroups the sales &amp; purchases reports; it never changes any total</footer>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="auth.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let names = [], sel = new Set(), sortKey = "total", sortDir = -1, isAdmin = false;
+    const grp = (n) => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const tot = (r) => Number(r.sales || 0) + Number(r.purchases || 0);
+    function setStatus(m, k) { $("status").textContent = m; $("status").className = k || ""; }
+
+    async function load() {
+      const { data, error } = await window.db.rpc("supplier_names");
+      if (error) { setStatus("⚠️ Could not load supplier names: " + error.message, "err"); return false; }
+      names = (data || []).map((r) => ({ name: r.name, grp: r.grp, sales: r.sales, purchases: r.purchases }));
+      const merged = names.filter((r) => r.grp !== r.name).length;
+      const groups = new Set(names.filter((r) => r.grp !== r.name).map((r) => r.grp));
+      setStatus(`${names.length} distinct supplier name(s) · ${groups.size} group(s) · ${merged} name(s) merged`, "ok");
+      return true;
+    }
+
+    function render() {
+      isAdmin = !!(window.BloomAuth && BloomAuth.hasRole("admin"));
+      $("adminMsg").textContent = isAdmin ? "" : "You can view groups, but only an admin can merge, un-merge or undo.";
+      ["mergeBtn", "unmergeBtn", "undoBtn", "groupName"].forEach((id) => { $(id).disabled = !isAdmin; });
+      // existing groups chips + datalist
+      const groups = {};
+      names.forEach((r) => { if (r.grp !== r.name) (groups[r.grp] = groups[r.grp] || []).push(r.name); });
+      const gl = $("groupList"); gl.replaceChildren(...Object.keys(groups).sort().map((g) => { const o = document.createElement("option"); o.value = g; return o; }));
+      const gc = $("groups"); gc.replaceChildren(...Object.entries(groups).sort().map(([g, mem]) => { const d = document.createElement("span"); d.className = "gchip"; d.innerHTML = `🔗 <b>${g}</b> · ${mem.length} name(s)`; d.title = mem.join("\n"); return d; }));
+
+      const q = $("search").value.trim().toLowerCase();
+      const rows = names.filter((r) => !q || r.name.toLowerCase().includes(q) || (r.grp || "").toLowerCase().includes(q))
+        .sort((a, b) => { const x = sortKey === "name" ? a.name.localeCompare(b.name) : sortKey === "grp" ? (a.grp || "").localeCompare(b.grp || "") : tot(a) - tot(b); return x * sortDir; });
+      const t = $("tbl");
+      const head = document.createElement("tr");
+      const cols = [["", 0], ["name", "Supplier name"], ["grp", "Current group"], ["sales", "Sales (EGP)", 1], ["purchases", "Purchases (EGP)", 1]];
+      cols.forEach(([k, label, num], i) => { const th = document.createElement("th"); th.textContent = i === 0 ? "" : label + (sortKey === k ? (sortDir < 0 ? " ▾" : " ▴") : ""); if (num) th.className = "num"; if (i > 0) th.onclick = () => { if (sortKey === k) sortDir *= -1; else { sortKey = k; sortDir = k === "sales" || k === "purchases" ? -1 : 1; } render(); }; head.appendChild(th); });
+      const trs = [head];
+      rows.forEach((r) => {
+        const tr = document.createElement("tr"); if (sel.has(r.name)) tr.className = "sel";
+        const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = sel.has(r.name); cb.disabled = !isAdmin;
+        cb.onchange = () => { cb.checked ? sel.add(r.name) : sel.delete(r.name); render(); };
+        const c0 = document.createElement("td"); c0.appendChild(cb); tr.appendChild(c0);
+        const nameTd = document.createElement("td"); nameTd.textContent = r.name; nameTd.dir = "auto"; tr.appendChild(nameTd);
+        const gTd = document.createElement("td"); if (r.grp !== r.name) { gTd.textContent = r.grp; gTd.className = "grp"; } else { gTd.textContent = "— (its own)"; gTd.className = "self"; } tr.appendChild(gTd);
+        const sTd = document.createElement("td"); sTd.className = "num"; sTd.textContent = grp(r.sales); tr.appendChild(sTd);
+        const pTd = document.createElement("td"); pTd.className = "num"; pTd.textContent = grp(r.purchases); tr.appendChild(pTd);
+        trs.push(tr);
+      });
+      t.replaceChildren(...trs);
+      $("selInfo").textContent = `${sel.size} selected`;
+      $("mergeBtn").disabled = !isAdmin || sel.size < 1;
+      $("unmergeBtn").disabled = !isAdmin || ![...sel].some((nm) => { const r = names.find((x) => x.name === nm); return r && r.grp !== r.name; });
+    }
+
+    async function act(fn, okMsg) {
+      try { setStatus("Working…"); const r = await fn(); if (r && r.ok === false) { setStatus("⚠️ " + (r.reason || "Nothing to do."), "err"); return; }
+        sel.clear(); await load(); render(); setStatus("✅ " + okMsg, "ok"); }
+      catch (e) { setStatus("❌ " + e.message, "err"); }
+    }
+    async function doMerge() {
+      const g = $("groupName").value.trim(); const chosen = [...sel];
+      if (!g) { setStatus("Type a display name for the merged supplier.", "err"); return; }
+      if (chosen.length < 1) return;
+      if (!confirm(`Merge ${chosen.length} name(s) into “${g}”?\n\n${chosen.join("\n")}\n\nThey will show as one supplier in the reports. You can undo this.`)) return;
+      await act(() => window.db.rpc("supplier_merge", { p_names: chosen, p_group: g }).then((x) => { if (x.error) throw new Error(x.error.message); return x.data; }), `Merged into “${g}”.`);
+      $("groupName").value = "";
+    }
+    async function doUnmerge() {
+      const chosen = [...sel].filter((nm) => { const r = names.find((x) => x.name === nm); return r && r.grp !== r.name; });
+      if (!chosen.length) return;
+      if (!confirm(`Un-merge ${chosen.length} name(s) back to separate suppliers?`)) return;
+      await act(() => window.db.rpc("supplier_unmerge", { p_names: chosen }).then((x) => { if (x.error) throw new Error(x.error.message); return x.data; }), "Un-merged.");
+    }
+    async function doUndo() {
+      await act(() => window.db.rpc("supplier_merge_undo").then((x) => { if (x.error) throw new Error(x.error.message); return x.data; }), "Undid the last change.");
+    }
+
+    $("search").addEventListener("input", render);
+    $("mergeBtn").addEventListener("click", doMerge);
+    $("unmergeBtn").addEventListener("click", doUnmerge);
+    $("undoBtn").addEventListener("click", doUndo);
+    BloomAuth.onReady(async () => { if (await load()) { $("main").classList.remove("hidden"); render(); } });
+    window.BloomMerge = { load, render, state: () => ({ names: names.length, selected: [...sel] }), select: (nm) => { sel.add(nm); render(); } };
+  </script>
+</body>
+</html>

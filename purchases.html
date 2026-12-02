@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bloom — Purchases &amp; Procurement</title>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --text: #e2e8f0; --muted: #94a3b8;
+      --accent: #38bdf8; --purch: #f59e0b; --good: #34d399; --bad: #f87171; --warn: #fbbf24; --line: #334155;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; padding: 32px 16px; }
+    .wrap { max-width: 1280px; margin: 0 auto; }
+    a { color: var(--accent); }
+    .nav { display: flex; flex-wrap: wrap; gap: 18px; margin-bottom: 12px; }
+    .nav a { text-decoration: none; }
+    header { text-align: center; margin-bottom: 8px; }
+    h1 { font-size: 1.8rem; margin: 0 0 4px; }
+    .subtitle { color: var(--muted); margin: 0; }
+    #status { margin-top: 16px; padding: 10px 16px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); text-align: center; }
+    #status.ok { border-color: var(--good); color: var(--good); } #status.err { border-color: var(--bad); color: #fca5a5; }
+    /* ---- reusable date-range + comparison filter ---- */
+    .filter { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-top: 16px; display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+    .fgroup { display: flex; flex-direction: column; gap: 4px; }
+    .fgroup label { color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: .04em; }
+    select, input[type=month] { background: #0b1222; color: var(--text); border: 1px solid var(--line); border-radius: 9px; padding: 8px 11px; font-size: 0.88rem; color-scheme: dark; }
+    .rangeLabel { color: var(--muted); font-size: 0.82rem; margin-left: auto; align-self: center; text-align: right; }
+    .rangeLabel b { color: var(--text); }
+    /* ---- KPI cards (stacked comparison) ---- */
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-top: 16px; }
+    .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+    .kpi .l { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: .03em; }
+    .kpi .v { font-size: 1.4rem; font-weight: 700; margin-top: 4px; }
+    .kpi .cmp { color: var(--muted); font-size: 0.82rem; margin-top: 2px; }
+    .kpi .delta { font-size: 0.82rem; font-weight: 600; margin-top: 3px; }
+    .up { color: var(--good); } .down { color: var(--bad); } .flat { color: var(--muted); }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    .tab { background: #0b1222; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; cursor: pointer; font-size: 0.9rem; font-weight: 600; }
+    .tab.active { background: var(--purch); color: #3a2606; border-color: var(--purch); }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin-top: 16px; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+    .lenses { display: flex; flex-wrap: wrap; gap: 6px; }
+    .lens { background: #0b1222; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 0.82rem; }
+    .lens.active { background: var(--accent); color: #06283d; border-color: var(--accent); }
+    button { background: var(--accent); color: #06283d; border: none; padding: 8px 14px; border-radius: 9px; font-weight: 600; cursor: pointer; font-size: 0.85rem; }
+    button.plain { background: none; color: var(--muted); border: 1px solid var(--line); }
+    button:hover { filter: brightness(1.08); }
+    .table-wrap { overflow-x: auto; margin-top: 10px; }
+    table { border-collapse: collapse; width: 100%; font-size: 0.83rem; }
+    th, td { border-bottom: 1px solid var(--line); padding: 7px 9px; text-align: left; white-space: nowrap; }
+    th { color: var(--muted); font-weight: 600; cursor: pointer; position: sticky; top: 0; background: var(--card); }
+    th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    td.stack .cur { font-weight: 700; } td.stack .cmp { color: var(--muted); font-size: 0.78rem; } td.stack .d { font-size: 0.78rem; font-weight: 600; }
+    tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
+    tr.click { cursor: pointer; } tr.click:hover td { background: #243044; }
+    .dim { color: var(--muted); } .drill { background: #0b1222; }
+    .note { color: var(--muted); font-size: 0.82rem; margin-top: 8px; }
+    .hidden { display: none; }
+    footer { text-align: center; color: var(--muted); font-size: 0.8rem; margin-top: 30px; }
+    @media (max-width: 680px) { .rangeLabel { margin-left: 0; } }
+  </style>
+</head>
+<body>
+  <div class="wrap" data-protected hidden>
+    <div class="nav">
+      <a href="index.html">← Dashboard</a>
+      <a href="purchases-upload.html">🛒 Upload purchases</a>
+      <a href="suppliers.html">🏭 Suppliers (sales)</a>
+      <a href="supplier-merge.html">🔗 Merge suppliers</a>
+      <a href="trends.html">📈 Trends</a>
+      <a href="stock-health.html">📉 Stock health</a>
+    </div>
+    <header>
+      <h1>🛒 Purchases &amp; Procurement</h1>
+      <p class="subtitle">Real landed cost · supplier scorecard · price variance — pick a period and compare</p>
+    </header>
+
+    <div id="status">Loading…</div>
+
+    <!-- reusable date-range + comparison filter -->
+    <div class="filter" id="filter">
+      <div class="fgroup">
+        <label>Period</label>
+        <select id="rangePreset"></select>
+      </div>
+      <div class="fgroup hidden" id="customRange">
+        <label>Custom months</label>
+        <div style="display:flex; gap:6px; align-items:center"><input type="month" id="rangeFrom" /><span class="dim">→</span><input type="month" id="rangeTo" /></div>
+      </div>
+      <div class="fgroup">
+        <label>Compare to</label>
+        <select id="cmpMode">
+          <option value="none">No comparison</option>
+          <option value="prev">Previous period</option>
+          <option value="yoy">Previous year (YoY)</option>
+          <option value="custom">Custom range</option>
+        </select>
+      </div>
+      <div class="fgroup hidden" id="customCmp">
+        <label>Comparison months</label>
+        <div style="display:flex; gap:6px; align-items:center"><input type="month" id="cmpFrom" /><span class="dim">→</span><input type="month" id="cmpTo" /></div>
+      </div>
+      <div class="rangeLabel" id="rangeLabel"></div>
+    </div>
+
+    <div class="cards" id="cards"></div>
+
+    <div class="tabs">
+      <div class="tab active" data-tab="scorecard">🏭 Supplier scorecard</div>
+      <div class="tab" data-tab="variance">📊 Price variance</div>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <div id="tabTitle" style="font-weight:600"></div>
+        <div class="row" style="display:flex;gap:8px">
+          <button class="plain" id="csvBtn" type="button">⬇ CSV</button>
+          <button id="xlsxBtn" type="button">⬇ Excel</button>
+        </div>
+      </div>
+      <div id="lensBar" class="lenses hidden" style="margin-top:10px"></div>
+      <div id="view"></div>
+      <p class="note" id="footNote"></p>
+    </div>
+
+    <footer>🔒 Team sign-in required · purchase totals are exact (zero rounding); % changes are shown rounded · purchases are isolated from the live sales &amp; stock reports</footer>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="auth.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="softech-parser.js"></script>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const S = window.SofTech;
+    let monthly = [];                 // purchase_monthly rows
+    let supMonthly = [];              // purchase_supplier_monthly rows
+    let tab = "scorecard", lens = "leak", variance = [], lastHead = [], lastRows = [];
+    let cur = null, cmp = null;       // {from,to} month_ids (or cmp = null)
+
+    // ---- exact money + formatting ----
+    const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    const grp = (n, dp = 2) => (n === null || n === undefined || n === "") ? "—" : Number(n).toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp });
+    const egp = (n) => n === null || n === "" ? "—" : grp(n);
+    const pctf = (n) => n === null ? "—" : (n >= 0 ? "▲ +" : "▼ ") + Math.abs(n).toFixed(1) + "%";
+    const clsPct = (n) => n === null ? "flat" : n > 0.05 ? "up" : n < -0.05 ? "down" : "flat";
+    const mLabel = (mid) => `${MON[(mid % 100) - 1]} ${Math.floor(mid / 100)}`;
+    // month_id <-> absolute month index
+    const toAbs = (mid) => Math.floor(mid / 100) * 12 + (mid % 100 - 1);
+    const fromAbs = (a) => Math.floor(a / 12) * 100 + (a % 12 + 1);
+    const inRange = (mid, r) => r && toAbs(mid) >= toAbs(r.from) && toAbs(mid) <= toAbs(r.to);
+    function setStatus(m, k) { $("status").textContent = m; $("status").className = k || ""; }
+
+    async function load() {
+      const [m, sm] = await Promise.all([
+        window.db.from("purchase_monthly").select("month_id,year,month_no,quarter,spend::text,units::text,returns::text,suppliers").order("month_id"),
+        window.db.from("purchase_supplier_monthly").select("supplier_name,month_id,spend::text,units::text,returns::text").order("month_id"),
+      ]);
+      if (m.error) { setStatus("⚠️ Could not load purchases: " + m.error.message, "err"); return false; }
+      monthly = (m.data || []).map((r) => ({ month_id: r.month_id, year: r.year, month_no: r.month_no, quarter: r.quarter, spend: r.spend, units: r.units, returns: r.returns, suppliers: r.suppliers }));
+      supMonthly = (sm.data || []).map((r) => ({ name: r.supplier_name, month_id: r.month_id, spend: r.spend, units: r.units, returns: r.returns }));
+      if (!monthly.length) { setStatus("No purchases loaded yet. Upload a SofTech Purchases file to see the scorecard.", "err"); return false; }
+      buildPresets();
+      const years = [...new Set(monthly.map((r) => r.year))].sort();
+      setStatus(`Loaded ${monthly.length} month(s) across ${years.join(" & ")} · ${supMonthly.length} supplier-months`, "ok");
+      return true;
+    }
+
+    // ---- the reusable range + comparison engine ----
+    const allMids = () => monthly.map((r) => r.month_id).sort((a, b) => a - b);
+    const latestMid = () => allMids()[allMids().length - 1];
+    function buildPresets() {
+      const years = [...new Set(monthly.map((r) => r.year))].sort((a, b) => b - a);
+      const sel = $("rangePreset"); sel.replaceChildren();
+      const opt = (v, t) => sel.appendChild(new Option(t, v));
+      opt("latest", "Latest month");
+      opt("ytd", "This year to date");
+      opt("l3", "Last 3 months"); opt("l6", "Last 6 months"); opt("l12", "Last 12 months");
+      years.forEach((y) => { const og = document.createElement("optgroup"); og.label = y + " quarters";
+        [1, 2, 3, 4].forEach((q) => og.appendChild(new Option(`Q${q} ${y}`, `q${y}-${q}`))); sel.appendChild(og); });
+      years.forEach((y) => opt(`y${y}`, `Full year ${y}`));
+      opt("all", "All time");
+      opt("custom", "Custom range…");
+      sel.value = "ytd";                                 // default: current year to date (no 2025/2026 mix)
+    }
+    function presetRange(v) {
+      const mids = allMids(), latest = latestMid(), latestYear = Math.floor(latest / 100), latestAbs = toAbs(latest), firstAbs = toAbs(mids[0]);
+      if (v === "latest") return { from: latest, to: latest };
+      if (v === "ytd") return { from: latestYear * 100 + 1, to: latest };
+      if (v === "l3") return { from: fromAbs(Math.max(firstAbs, latestAbs - 2)), to: latest };
+      if (v === "l6") return { from: fromAbs(Math.max(firstAbs, latestAbs - 5)), to: latest };
+      if (v === "l12") return { from: fromAbs(Math.max(firstAbs, latestAbs - 11)), to: latest };
+      if (v === "all") return { from: mids[0], to: latest };
+      if (v[0] === "y") { const y = +v.slice(1); return { from: y * 100 + 1, to: y * 100 + 12 }; }
+      if (v[0] === "q") { const [, y, q] = v.match(/^q(\d+)-(\d)$/); return { from: +y * 100 + (+q - 1) * 3 + 1, to: +y * 100 + +q * 3 }; }
+      return null;    // custom
+    }
+    const midFromInput = (v) => v ? Number(v.replace("-", "")) : null;
+    const inputFromMid = (mid) => mid ? `${Math.floor(mid / 100)}-${String(mid % 100).padStart(2, "0")}` : "";
+
+    function recompute() {
+      const pv = $("rangePreset").value;
+      $("customRange").classList.toggle("hidden", pv !== "custom");
+      if (pv === "custom") {
+        const f = midFromInput($("rangeFrom").value), t = midFromInput($("rangeTo").value);
+        cur = (f && t && toAbs(f) <= toAbs(t)) ? { from: f, to: t } : { from: latestMid(), to: latestMid() };
+      } else cur = presetRange(pv);
+
+      const cm = $("cmpMode").value;
+      $("customCmp").classList.toggle("hidden", cm !== "custom");
+      const len = toAbs(cur.to) - toAbs(cur.from) + 1;
+      if (cm === "none") cmp = null;
+      else if (cm === "prev") cmp = { from: fromAbs(toAbs(cur.from) - len), to: fromAbs(toAbs(cur.from) - 1) };
+      else if (cm === "yoy") cmp = { from: cur.from - 100, to: cur.to - 100 };
+      else { const f = midFromInput($("cmpFrom").value), t = midFromInput($("cmpTo").value); cmp = (f && t) ? { from: f, to: t } : null; }
+
+      const lab = (r) => r ? (r.from === r.to ? mLabel(r.from) : `${mLabel(r.from)} → ${mLabel(r.to)}`) : "—";
+      $("rangeLabel").innerHTML = `<b>${lab(cur)}</b>` + (cmp ? ` vs <span class="dim">${lab(cmp)}</span>` : "");
+      renderCards(); if (tab === "scorecard") renderScorecard();
+    }
+
+    // sum helpers (exact)
+    function sumRange(rows, r) { let spend = S.ZERO, units = S.ZERO, ret = S.ZERO; const sup = new Set();
+      rows.forEach((x) => { if (inRange(x.month_id, r)) { spend = S.add(spend, S.dec(x.spend)); units = S.add(units, S.dec(x.units)); ret = S.add(ret, S.dec(x.returns)); if (x.name) sup.add(x.name); } });
+      return { spend, units, ret, suppliers: sup.size }; }
+    const num = (dec) => Number(S.toPlain(dec));
+    const pct = (curN, baseN) => baseN === 0 ? null : (curN - baseN) / baseN * 100;
+
+    function renderCards() {
+      const c = $("cards"); c.replaceChildren();
+      const A = sumRange(supMonthly, cur), B = cmp ? sumRange(supMonthly, cmp) : null;
+      const card = (label, aDec, bDec, asMoney = true) => {
+        const d = document.createElement("div"); d.className = "kpi";
+        const fmt = (x) => asMoney ? "EGP " + grp(num(x)) : grp(num(x), 0);
+        let html = `<div class="l">${label}</div><div class="v">${fmt(aDec)}</div>`;
+        if (B) { const p = pct(num(aDec), num(bDec));
+          html += `<div class="cmp">was ${fmt(bDec)}</div><div class="delta ${clsPct(p)}">${pctf(p)}` + (asMoney ? ` · ${num(S.sub(aDec, bDec)) >= 0 ? "+" : ""}${grp(num(S.sub(aDec, bDec)))}` : "") + `</div>`; }
+        d.innerHTML = html; return d;
+      };
+      c.appendChild(card("Spend (excl VAT)", A.spend, B && B.spend));
+      c.appendChild(card("Units bought", A.units, B && B.units, false));
+      c.appendChild(card("Returns / credits", A.ret, B && B.ret));
+      // suppliers active (count, with comparison)
+      const sd = document.createElement("div"); sd.className = "kpi";
+      sd.innerHTML = `<div class="l">Active suppliers</div><div class="v">${grp(A.suppliers, 0)}</div>` + (B ? `<div class="cmp">was ${grp(B.suppliers, 0)}</div>` : "");
+      c.appendChild(sd);
+    }
+
+    // ---- scorecard (per supplier, over the current range + comparison) ----
+    let sortKey = "spend", sortDir = -1;
+    function supplierRows() {
+      const curBy = {}, cmpBy = {};
+      supMonthly.forEach((x) => {
+        if (inRange(x.month_id, cur)) { const o = curBy[x.name] || (curBy[x.name] = { spend: S.ZERO, units: S.ZERO, ret: S.ZERO }); o.spend = S.add(o.spend, S.dec(x.spend)); o.units = S.add(o.units, S.dec(x.units)); o.ret = S.add(o.ret, S.dec(x.returns)); }
+        if (cmp && inRange(x.month_id, cmp)) { const o = cmpBy[x.name] || (cmpBy[x.name] = { spend: S.ZERO }); o.spend = S.add(o.spend, S.dec(x.spend)); }
+      });
+      const names = new Set([...Object.keys(curBy), ...(cmp ? Object.keys(cmpBy) : [])]);
+      const totalSpend = Object.values(curBy).reduce((a, o) => S.add(a, o.spend), S.ZERO);
+      return [...names].map((name) => {
+        const a = curBy[name] || { spend: S.ZERO, units: S.ZERO, ret: S.ZERO }, b = cmpBy[name];
+        return { name, spend: num(a.spend), units: num(a.units), ret: num(a.ret),
+          share: num(totalSpend) ? num(a.spend) / num(totalSpend) * 100 : 0,
+          cmpSpend: b ? num(b.spend) : null, delta: b ? pct(num(a.spend), num(b.spend)) : null,
+          deltaAbs: b ? num(S.sub(a.spend, b.spend)) : null };
+      }).filter((r) => r.spend !== 0 || (r.cmpSpend && r.cmpSpend !== 0));
+    }
+    function renderScorecard() {
+      $("tabTitle").textContent = "Supplier scorecard — who we spend with";
+      $("lensBar").classList.add("hidden");
+      const v = $("view"); v.replaceChildren();
+      const rows = supplierRows().sort((a, b) => { const x = sortKey === "name" ? a.name.localeCompare(b.name) : (a[sortKey] || 0) - (b[sortKey] || 0); return x * sortDir; });
+      const cols = [["name", "Supplier", 0], ["spend", "Spend (EGP)", 1], ["share", "Share", 1], ["units", "Units", 1], ["ret", "Returns", 1]];
+      const t = document.createElement("table");
+      const hr = document.createElement("tr");
+      cols.forEach(([k, label, n]) => { const th = document.createElement("th"); th.textContent = label + (sortKey === k ? (sortDir < 0 ? " ▾" : " ▴") : ""); if (n) th.className = "num"; th.onclick = () => { if (sortKey === k) sortDir *= -1; else { sortKey = k; sortDir = k === "name" ? 1 : -1; } renderScorecard(); }; hr.appendChild(th); });
+      t.appendChild(hr);
+      lastHead = cmp ? ["Supplier", "Spend", "Comparison", "Δ", "Δ%", "Share", "Units", "Returns"] : ["Supplier", "Spend", "Share", "Units", "Returns"];
+      lastRows = [];
+      rows.forEach((s) => {
+        const tr = document.createElement("tr"); tr.className = "click";
+        const nameTd = document.createElement("td"); nameTd.textContent = s.name; if (s.name === "(no supplier)") nameTd.className = "dim"; tr.appendChild(nameTd);
+        const spendTd = document.createElement("td"); spendTd.className = "num stack";
+        spendTd.innerHTML = `<span class="cur">${egp(s.spend)}</span>` + (cmp ? `<br><span class="cmp">was ${egp(s.cmpSpend)}</span><br><span class="d ${clsPct(s.delta)}">${pctf(s.delta)}</span>` : "");
+        tr.appendChild(spendTd);
+        const add = (txt) => { const td = document.createElement("td"); td.className = "num"; td.textContent = txt; tr.appendChild(td); };
+        add(s.share.toFixed(1) + "%"); add(grp(s.units, 0)); add(egp(s.ret));
+        tr.onclick = () => toggleItems(s.name, tr);
+        t.appendChild(tr);
+        lastRows.push(cmp ? [s.name, s.spend.toFixed(2), (s.cmpSpend ?? 0).toFixed(2), (s.deltaAbs ?? 0).toFixed(2), s.delta === null ? "" : s.delta.toFixed(1) + "%", s.share.toFixed(1) + "%", s.units.toFixed(0), s.ret.toFixed(2)]
+          : [s.name, s.spend.toFixed(2), s.share.toFixed(1) + "%", s.units.toFixed(0), s.ret.toFixed(2)]);
+      });
+      // exact total row
+      const A = sumRange(supMonthly, cur), B = cmp ? sumRange(supMonthly, cmp) : null;
+      const tr = document.createElement("tr"); tr.className = "total";
+      const tot = document.createElement("td"); tot.textContent = "All suppliers"; tr.appendChild(tot);
+      const spendTot = document.createElement("td"); spendTot.className = "num stack";
+      spendTot.innerHTML = `<span class="cur">${egp(num(A.spend))}</span>` + (B ? `<br><span class="cmp">was ${egp(num(B.spend))}</span><br><span class="d ${clsPct(pct(num(A.spend), num(B.spend)))}">${pctf(pct(num(A.spend), num(B.spend)))}</span>` : "");
+      tr.appendChild(spendTot);
+      ["100.0%", grp(num(A.units), 0), egp(num(A.ret))].forEach((x) => { const td = document.createElement("td"); td.className = "num"; td.textContent = x; tr.appendChild(td); });
+      t.appendChild(tr);
+      const w = document.createElement("div"); w.className = "table-wrap"; w.appendChild(t); v.appendChild(w);
+      $("footNote").textContent = "Click a supplier to see the items bought from them (all-time). Spend, units and returns are summed exactly over the chosen period; % changes are rounded. Supplier names are never merged automatically.";
+    }
+
+    // drill-down: items from a supplier (all-time)
+    let itemCache = {};
+    async function fetchItems(name) {
+      if (itemCache[name]) return itemCache[name];
+      let out = [], from = 0;
+      for (;;) { const res = await window.db.from("purchase_report_item").select("item_code,item_description,spend::text,units::text,unit_cost::text").eq("supplier_name", name).order("spend", { ascending: false }).range(from, from + 999);
+        if (res.error || !res.data) break; out = out.concat(res.data); if (res.data.length < 1000) break; from += 1000; }
+      itemCache[name] = out; return out;
+    }
+    async function toggleItems(name, tr) {
+      const next = tr.nextElementSibling;
+      if (next && next.classList.contains("drill")) { next.remove(); return; }
+      document.querySelectorAll("tr.drill").forEach((r) => r.remove());
+      const items = await fetchItems(name);
+      const dr = document.createElement("tr"); dr.className = "drill";
+      const td = document.createElement("td"); td.colSpan = 5;
+      const inner = document.createElement("table");
+      const hr = document.createElement("tr"); ["Item (all-time)", "Code", "Spend (EGP)", "Units", "Unit cost"].forEach((h, i) => { const th = document.createElement("th"); th.textContent = h; if (i >= 2) th.className = "num"; hr.appendChild(th); }); inner.appendChild(hr);
+      items.slice(0, 400).forEach((it) => { const r = document.createElement("tr");
+        [it.item_description || it.item_code, it.item_code, egp(it.spend), grp(it.units, 0), egp(it.unit_cost)].forEach((x, i) => { const c = document.createElement("td"); if (i >= 2) c.className = "num"; c.textContent = x; r.appendChild(c); }); inner.appendChild(r); });
+      td.appendChild(inner); dr.appendChild(td); tr.after(dr);
+    }
+
+    // ---- price variance (all-time; unchanged) ----
+    const LENSES = {
+      leak:     { label: "💸 Margin leakage", col: "leakage_value", desc: true, filter: (q) => q.not("leakage_value", "is", null), note: "Where our actual purchase cost is above the cost SofTech books on the sale — sorted by total EGP leaked. (All-time.)" },
+      overtime: { label: "📈 Cost rising over time", col: "over_time_pct", desc: true, filter: (q) => q.gt("months", 1).not("over_time_pct", "is", null), note: "Items whose unit cost rose from the first loaded month to the latest. Needs 2+ months loaded. (All-time.)" },
+      cross:    { label: "🔀 Overpaying vs suppliers", col: "cross_spread_pct", desc: true, filter: (q) => q.gt("suppliers", 1), note: "Items bought from more than one supplier at different unit costs. (All-time.)" },
+      spend:    { label: "🏆 Biggest spend", col: "spend", desc: true, filter: (q) => q, note: "The items we spend the most on. (All-time.)" },
+    };
+    const VCOLS = "item_code,item_description,spend::text,purchase_unit_cost::text,suppliers,cheapest_supplier,dearest_supplier,cross_spread_pct::text,first_unit_cost::text,last_unit_cost::text,over_time_pct::text,sales_unit_cost::text,leakage_per_unit::text,leakage_value::text";
+    async function loadVariance() {
+      const L = LENSES[lens]; let q = window.db.from("purchase_price_variance").select(VCOLS);
+      q = L.filter(q).order(L.col, { ascending: !L.desc, nullsFirst: false }).range(0, 299);
+      const res = await q; variance = res.error ? [] : (res.data || []); renderVariance();
+    }
+    function renderVariance() {
+      $("tabTitle").textContent = "Price variance — top 300 items for the chosen lens";
+      const bar = $("lensBar"); bar.classList.remove("hidden"); bar.replaceChildren();
+      Object.entries(LENSES).forEach(([k, L]) => { const b = document.createElement("div"); b.className = "lens" + (k === lens ? " active" : ""); b.textContent = L.label; b.onclick = () => { lens = k; loadVariance(); }; bar.appendChild(b); });
+      const v = $("view"); v.replaceChildren();
+      const head = ["Item", "Code", "Spend", "Unit cost", "Supp.", "Cheapest → Dearest", "Spread", "First → Last", "Over-time", "Sales cost", "Leak/unit", "Leak value"];
+      const numIdx = [2, 3, 6, 8, 9, 10, 11];
+      const t = document.createElement("table"); const hr = document.createElement("tr");
+      head.forEach((h, i) => { const th = document.createElement("th"); th.textContent = h; if (numIdx.includes(i)) th.className = "num"; hr.appendChild(th); }); t.appendChild(hr);
+      lastHead = head; lastRows = [];
+      variance.forEach((r) => {
+        const tr = document.createElement("tr");
+        const supcell = (r.cheapest_supplier || "—") + (r.dearest_supplier && r.dearest_supplier !== r.cheapest_supplier ? "  →  " + r.dearest_supplier : "");
+        const cells = [{ x: r.item_description || r.item_code }, { x: r.item_code }, { x: egp(r.spend), n: 1 }, { x: egp(r.purchase_unit_cost), n: 1 }, { x: grp(r.suppliers, 0), n: 0 },
+          { x: supcell }, { x: r.cross_spread_pct === null ? "—" : Number(r.cross_spread_pct).toFixed(1) + "%", n: 1 },
+          { x: (r.first_unit_cost ? grp(r.first_unit_cost) + " → " + grp(r.last_unit_cost) : "—") },
+          { x: r.over_time_pct === null ? "—" : Number(r.over_time_pct).toFixed(1) + "%", n: 1, c: clsPct(Number(r.over_time_pct)) },
+          { x: egp(r.sales_unit_cost), n: 1 }, { x: egp(r.leakage_per_unit), n: 1, c: Number(r.leakage_per_unit) > 0 ? "up" : "down" }, { x: egp(r.leakage_value), n: 1, c: Number(r.leakage_value) > 0 ? "up" : "down" }];
+        cells.forEach((c, i) => { const td = document.createElement("td"); if (numIdx.includes(i)) td.className = "num"; if (c.c) td.classList.add(c.c); td.textContent = c.x; tr.appendChild(td); });
+        t.appendChild(tr); lastRows.push(cells.map((c) => c.x));
+      });
+      const w = document.createElement("div"); w.className = "table-wrap"; w.appendChild(t); v.appendChild(w);
+      $("footNote").textContent = LENSES[lens].note;
+    }
+
+    // ---- exports ----
+    function exportCSV() {
+      const esc = (s) => /[",\n]/.test(s) ? '"' + String(s).replace(/"/g, '""') + '"' : String(s);
+      const lines = [lastHead.map(esc).join(","), ...lastRows.map((r) => r.map(esc).join(","))];
+      dl(new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8" }), `bloom-purchases-${tab}${tab === "variance" ? "-" + lens : ""}.csv`);
+    }
+    function exportXLSX() {
+      if (!window.XLSX) { alert("The Excel library did not load; use CSV."); return; }
+      const ws = XLSX.utils.aoa_to_sheet([lastHead, ...lastRows]); const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, tab === "variance" ? "Price variance" : "Scorecard");
+      XLSX.writeFile(wb, `bloom-purchases-${tab}${tab === "variance" ? "-" + lens : ""}.xlsx`);
+    }
+    function dl(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+
+    // ---- events ----
+    ["rangePreset", "cmpMode", "rangeFrom", "rangeTo", "cmpFrom", "cmpTo"].forEach((id) => $(id).addEventListener("change", recompute));
+    document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => {
+      tab = t.dataset.tab; document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab));
+      $("filter").style.opacity = tab === "variance" ? "0.5" : "1"; $("filter").title = tab === "variance" ? "The price-variance lenses are all-time" : "";
+      if (tab === "scorecard") renderScorecard(); else loadVariance();
+    }));
+    $("csvBtn").addEventListener("click", exportCSV);
+    $("xlsxBtn").addEventListener("click", exportXLSX);
+    BloomAuth.onReady(async () => { if (await load()) recompute(); });
+    window.BloomPurchases = { load, recompute, state: () => ({ monthly: monthly.length, supMonthly: supMonthly.length, cur, cmp, tab }),
+      setPreset: (p, c) => { $("rangePreset").value = p; if (c) $("cmpMode").value = c; recompute(); } };
+  </script>
+</body>
+</html>

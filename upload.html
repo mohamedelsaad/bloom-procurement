@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bloom — Upload stock snapshots</title>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --stock:#2dd4bf; --good:#34d399; --bad:#f87171; --warn:#fbbf24; --line:#334155; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; padding:32px 16px; }
+    .wrap { max-width:1200px; margin:0 auto; }
+    a { color: var(--accent); }
+    .nav { display:flex; flex-wrap:wrap; gap:18px; margin-bottom:12px; } .nav a { text-decoration:none; }
+    header { text-align:center; margin-bottom:8px; } h1 { font-size:1.8rem; margin:0 0 4px; } h2 { font-size:1.05rem; margin:0 0 10px; }
+    .subtitle { color:var(--muted); margin:0; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px 20px; margin-top:16px; }
+    .banner { border-left:4px solid var(--stock); background:#122a28; color:#ccfbf1; border-radius:10px; padding:12px 16px; margin-top:16px; font-size:0.9rem; line-height:1.5; }
+    .banner b { color:#f0fdfa; }
+    .row { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+    .note { color:var(--muted); font-size:0.85rem; margin:8px 0 0; }
+    button, .file-btn { background:var(--accent); color:#06283d; border:none; padding:10px 20px; border-radius:10px; font-size:0.95rem; font-weight:600; cursor:pointer; display:inline-block; }
+    button:hover, .file-btn:hover { filter:brightness(1.08); }
+    button:disabled { opacity:0.45; cursor:not-allowed; filter:none; }
+    button.plain { background:none; color:var(--muted); border:1px solid var(--line); }
+    input[type=file] { display:none; }
+    select, input[type=text], input[type=date] { background:#0b1222; color:var(--text); border:1px solid var(--line); border-radius:10px; padding:9px 11px; font-size:0.9rem; color-scheme:dark; }
+    input[type=text] { min-width:300px; }
+    #status { margin-top:16px; padding:10px 16px; border-radius:10px; background:var(--card); border:1px solid var(--line); text-align:center; }
+    #status.ok { border-color:var(--good); color:var(--good); } #status.err { border-color:var(--bad); color:#fca5a5; }
+    .table-wrap { overflow-x:auto; }
+    table { border-collapse:collapse; width:100%; font-size:0.85rem; }
+    th, td { border-bottom:1px solid var(--line); padding:8px 9px; text-align:left; white-space:nowrap; }
+    th { color:var(--muted); font-weight:600; }
+    td.num { text-align:right; font-variant-numeric:tabular-nums; }
+    td.file { max-width:240px; overflow:hidden; text-overflow:ellipsis; }
+    td select { min-width:190px; }
+    tr.total td { font-weight:700; border-top:2px solid var(--line); }
+    .ok { color:var(--good); } .bad { color:var(--bad); } .warn { color:var(--warn); } .dim { color:var(--muted); }
+    ul.list { margin:6px 0 0; padding-left:20px; } ul.list li { margin:3px 0; }
+    #matchResult, #saveResult { margin-top:12px; font-weight:600; line-height:1.5; }
+    .bar { height:10px; background:#0b1222; border:1px solid var(--line); border-radius:999px; overflow:hidden; margin-top:14px; }
+    #bar { height:100%; width:0; background:var(--stock); transition:width .2s; }
+    #step { color:var(--muted); font-size:0.9rem; margin-top:8px; }
+    .hidden { display:none; }
+    footer { text-align:center; color:var(--muted); font-size:0.8rem; margin-top:30px; }
+  </style>
+</head>
+<body>
+  <div class="wrap" data-protected hidden>
+    <div class="nav">
+      <a href="index.html">← Dashboard</a>
+      <a href="sales-upload.html">🧾 Upload sales</a>
+      <a href="history-upload.html">🗓️ Upload 2025</a>
+      <a href="purchases-upload.html">🛒 Upload purchases</a>
+      <a href="stock-health.html">📉 Stock health</a>
+      <a href="history.html">🕘 Upload history</a>
+    </div>
+    <header>
+      <h1>📦 Upload stock snapshots</h1>
+      <p class="subtitle">SofTech stock files (أرصدة الفروع) — one chain-wide file, or several branch files for the same day</p>
+    </header>
+
+    <div class="banner">
+      Pick <b>all the branch stock files for one day at once</b> — the page reads each file, adds up
+      <b>balance × cost</b>, and saves them together as that day's snapshot. The files must reconcile to
+      the SofTech chain total. Saving a day again <b>replaces</b> it. Looking for sales?
+      <a href="sales-upload.html">Upload sales</a> already takes several branch files at once.
+    </div>
+
+    <div id="status">Loading…</div>
+
+    <!-- STEP 1 -->
+    <div class="card">
+      <h2>Step 1 — Pick the stock files</h2>
+      <div class="row">
+        <label class="file-btn" for="files">📂 Choose files…</label>
+        <input id="files" type="file" multiple accept=".htm,.html,.xls,.xlsx" />
+        <button class="plain" id="clearBtn" type="button">Clear</button>
+        <span id="pickInfo" class="dim">No files chosen</span>
+      </div>
+      <p class="note">Hold <b>Ctrl</b> to pick several files (up to 250) — e.g. one stock export per branch for the same day. The page reads the branch name printed in each file (and its filename); if it does not recognise one, choose the branch in the table or leave it chain-wide.</p>
+    </div>
+
+    <div id="filesCard" class="card hidden">
+      <h2>Files</h2>
+      <div id="bulkBar" class="row" style="gap:8px; margin-bottom:12px">
+        <button class="plain" id="selAll" type="button">☑ Select all</button>
+        <button class="plain" id="selUnassigned" type="button">Select chain-wide</button>
+        <span id="bulkCount" class="dim">0 selected</span>
+        <span style="flex:1 1 auto"></span>
+        <select id="bulkBranch"></select>
+        <button id="bulkApply" type="button">Apply to selected</button>
+      </div>
+      <div class="table-wrap"><table id="filesTable"></table></div>
+      <ul class="list" id="problems"></ul>
+    </div>
+
+    <!-- STEP 2 -->
+    <div id="checkCard" class="card hidden">
+      <h2>Step 2 — Snapshot date &amp; SofTech total</h2>
+      <div class="row">
+        <label class="dim">Snapshot date
+          <input id="snapshotDate" type="date" style="min-width:160px; margin-left:6px" />
+        </label>
+      </div>
+      <p class="note" style="margin-top:6px">The day this stock was exported from SofTech. Saving the same date again replaces that day's snapshot.</p>
+      <div class="row" style="margin-top:10px">
+        <input id="softechTotal" type="text" placeholder="e.g. 103,313,647.71" />
+        <button id="checkBtn" type="button">Check</button>
+      </div>
+      <div id="matchResult"></div>
+    </div>
+
+    <!-- STEP 3 -->
+    <div id="saveCard" class="card hidden">
+      <h2>Step 3 — Save the snapshot</h2>
+      <div class="row"><button id="saveBtn" type="button">⬆ Save all files</button></div>
+      <div id="saveMsg" class="warn" style="margin-top:10px"></div>
+      <div id="progress" class="hidden"><div class="bar"><div id="bar"></div></div><div id="step"></div></div>
+      <div id="saveResult"></div>
+    </div>
+
+    <footer>🔒 Team sign-in required · files are checked in your browser (zero rounding), then saved all-or-nothing with the same checks repeated in the database · saving a date replaces that day's snapshot</footer>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="auth.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="softech-parser.js"></script>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const S = window.SofTech;
+    const CHUNK = 2000;
+    let choices = { branches: [], aliases: {}, loaded: [] };
+    let files = [];             // [{ name, res, detected, branch: "" (chain-wide) | code }]
+    let bulkSel = new Set();
+    let matchOk = false, typedSoftech = null, uploading = false, saved = false;
+
+    const count = (n) => Number(n).toLocaleString("en-US");
+    const money = (d) => { const [i, f = ""] = S.toGrouped(d).split("."); return i + "." + f.padEnd(2, "0"); };
+    const egp = (d) => "EGP " + money(d);
+    const normAlias = (s) => (s || "").trim().replace(/\s+/g, " ").toLowerCase();
+    const squash = (s) => normAlias(s).replace(/[^\p{L}\p{N}]+/gu, " ").replace(/\s+/g, " ").trim();
+    const stripExt = (s) => (s || "").replace(/\.[^.\\/]+$/, "");
+    const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+    const branchName = (code) => code === "" ? "Chain-wide (all branches)" : ((choices.branches.find((b) => b.code === code) || {}).name || code);
+    function setStatus(m, k) { $("status").textContent = m; $("status").className = k || ""; }
+    function li(list, text, cls) { const x = document.createElement("li"); x.textContent = text; if (cls) x.className = cls; list.appendChild(x); }
+
+    // branch from any text (header OR filename): exact alias, exact name, then whole-word contains
+    function matchBranch(text) {
+      if (!text) return "";
+      const a = choices.aliases[normAlias(text)]; if (a) return a;
+      const exact = choices.branches.find((b) => normAlias(b.name) === normAlias(text));
+      if (exact) return exact.code;
+      const hay = " " + squash(text) + " ";
+      const cands = choices.branches.map((b) => ({ b, k: squash(b.name) }))
+        .filter((x) => x.k.length >= 3 && hay.includes(" " + x.k + " "))
+        .sort((p, q) => q.k.length - p.k.length);
+      if (cands.length === 1) return cands[0].b.code;
+      if (cands.length > 1 && cands[0].k.length > cands[1].k.length) return cands[0].b.code;
+      return "";
+    }
+    const guessBranch = (detected, filename) => matchBranch(detected) || matchBranch(stripExt(filename || ""));
+
+    async function loadChoices() {
+      const { data, error } = await window.db.rpc("sales_branch_choices");
+      if (error || !data) { setStatus("⚠️ Could not load the branch list: " + ((error && error.message) || "no access"), "err"); return false; }
+      choices = data;
+      setStatus(`Ready — stock upload (${choices.branches.length} branches known)`, "ok");
+      return true;
+    }
+
+    async function readFiles(list) {
+      saved = false; $("saveResult").textContent = "";
+      for (const [i, file] of [...list].entries()) {
+        setStatus(`Reading ${i + 1} of ${list.length}: “${file.name}”…`);
+        try {
+          const res = await S.readBuffer(await file.arrayBuffer(), { XLSX: window.XLSX || null, onProgress: (p) => setStatus(`Reading “${file.name}”… ${Math.round(p * 100)}%`) });
+          files.push({ name: file.name, res, detected: res.branchName || "", branch: guessBranch(res.branchName, file.name) });
+        } catch (e) {
+          files.push({ name: file.name, res: null, error: e.message, detected: "", branch: "" });
+        }
+      }
+      if (!$("snapshotDate").value) $("snapshotDate").value = todayISO();
+      setStatus(`Read ${count(files.length)} file(s)`, "ok");
+      render();
+    }
+
+    function analyse() {
+      const errors = [], notes = [];
+      const good = files.filter((f) => f.res);
+      files.forEach((f) => {
+        if (!f.res) errors.push(`${f.name}: could not be read (${f.error}).`);
+        else if (f.res.type !== "STOCK") errors.push(`${f.name}: not a SofTech stock snapshot (أرصدة الفروع)${f.res.type === "SALES_AMOUNT" ? " — this is a sales file; use Upload sales." : ""}.`);
+        else if (!f.res.rows.length) errors.push(`${f.name}: no data rows found.`);
+      });
+      // the same branch label cannot appear twice
+      const stock = good.filter((f) => f.res.type === "STOCK");
+      stock.forEach((f, i) => {
+        if (!f.branch) return;
+        const g = stock.slice(0, i).find((e) => e.branch === f.branch);
+        if (g) errors.push(`${f.name} and ${g.name} are both ${branchName(f.branch)}. Each branch appears once per upload.`);
+      });
+      if (!$("snapshotDate").value) errors.push("Choose the snapshot date.");
+      else if ($("snapshotDate").value > todayISO()) errors.push("The snapshot date is in the future.");
+
+      const total = stock.reduce((a, f) => S.add(a, f.res.total), S.ZERO);
+      const plan = [];
+      if (stock.length && stock.length === good.length && !errors.length) {
+        plan.push([`Saves these files as the stock snapshot of ${$("snapshotDate").value} — replacing that day if it already exists.`, "warn"]);
+        const nb = stock.filter((f) => f.branch).length;
+        notes.push(`${count(files.length)} file(s) · ${nb ? count(nb) + " branch(es) + " : ""}${count(stock.reduce((s, f) => s + f.res.stores.size, 0))} store-line(s) · together ${egp(total)}`);
+      }
+      return { errors, notes, plan, total };
+    }
+
+    function render() {
+      const a = analyse();
+      $("pickInfo").textContent = files.length ? `${count(files.length)} file(s)` : "No files chosen";
+      $("filesCard").classList.toggle("hidden", !files.length);
+      renderTable(a);
+      renderBulk();
+      const prob = $("problems"); prob.replaceChildren();
+      a.errors.forEach((e) => li(prob, "❌ " + e, "bad"));
+      a.notes.forEach((n) => li(prob, "ℹ " + n, "dim"));
+      const ready = files.length && !a.errors.length;
+      $("checkCard").classList.remove("hidden");           // date + total always visible once files picked
+      $("checkCard").classList.toggle("hidden", !files.length);
+      if (!ready) { matchOk = false; } else if ($("softechTotal").value.trim()) checkTotal(a, true);
+      const plan = $("plan"); if (plan) { plan.replaceChildren(); a.plan.forEach(([t, c]) => li(plan, t, c)); }
+      renderSave(a);
+    }
+
+    function renderBulk() {
+      const sel = $("bulkBranch");
+      if (sel && !sel.dataset.filled && choices.branches.length) {
+        sel.appendChild(new Option("Apply branch…", "\u0000"));
+        sel.appendChild(new Option("Chain-wide (all branches)", ""));
+        const groups = {};
+        for (const b of choices.branches) (groups[b.type] = groups[b.type] || []).push(b);
+        for (const [type, list] of Object.entries(groups)) {
+          const og = document.createElement("optgroup"); og.label = (type || "").replace("_", " ").toLowerCase();
+          list.forEach((b) => og.appendChild(new Option(b.name, b.code)));
+          sel.appendChild(og);
+        }
+        sel.dataset.filled = "1";
+      }
+      $("bulkCount").textContent = `${bulkSel.size} selected`;
+      ["selAll", "selUnassigned", "bulkBranch"].forEach((id) => { $(id).disabled = uploading; });
+      $("bulkApply").disabled = uploading || bulkSel.size === 0;
+    }
+
+    function renderTable(a) {
+      const t = $("filesTable");
+      const head = document.createElement("tr");
+      ["", "#", "File", "Branch printed", "Save as", "Stores", "Rows", "Value at cost (EGP)", ""].forEach((h, i) => {
+        const th = document.createElement("th"); th.textContent = h; if (i === 5 || i === 6 || i === 7) th.style.textAlign = "right"; head.appendChild(th);
+      });
+      const rows = [head];
+      files.forEach((f, i) => {
+        const tr = document.createElement("tr");
+        const td = (text, cls) => { const c = document.createElement("td"); c.textContent = text; if (cls) c.className = cls; tr.appendChild(c); return c; };
+        const cbTd = document.createElement("td");
+        const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = bulkSel.has(f); cb.disabled = uploading || !f.res;
+        cb.addEventListener("change", () => { cb.checked ? bulkSel.add(f) : bulkSel.delete(f); renderBulk(); });
+        cbTd.appendChild(cb); tr.appendChild(cbTd);
+        td(String(i + 1));
+        const fn = td(f.name, "file"); fn.title = f.name;
+        const det = td(f.detected || "—"); det.dir = "auto";
+        const cell = document.createElement("td");
+        const sel = document.createElement("select");
+        sel.appendChild(new Option("Chain-wide (all branches)", ""));
+        const groups = {};
+        for (const b of choices.branches) (groups[b.type] = groups[b.type] || []).push(b);
+        for (const [type, list] of Object.entries(groups)) {
+          const og = document.createElement("optgroup"); og.label = (type || "").replace("_", " ").toLowerCase();
+          list.forEach((b) => og.appendChild(new Option(b.name, b.code)));
+          sel.appendChild(og);
+        }
+        sel.value = f.branch; sel.disabled = uploading || !f.res;
+        sel.addEventListener("change", () => { f.branch = sel.value; matchOk = false; render(); });
+        cell.appendChild(sel); tr.appendChild(cell);
+        td(f.res ? count(f.res.stores.size) : "—", "num");
+        td(f.res ? count(f.res.rows.length) : "—", "num");
+        td(f.res ? money(f.res.total) : "—", "num");
+        const rm = document.createElement("td");
+        const x = document.createElement("button"); x.className = "plain"; x.type = "button"; x.textContent = "✕"; x.title = "Remove"; x.disabled = uploading;
+        x.addEventListener("click", () => { bulkSel.delete(f); files.splice(i, 1); matchOk = false; render(); });
+        rm.appendChild(x); tr.appendChild(rm);
+        rows.push(tr);
+      });
+      if (files.length > 1) {
+        const tr = document.createElement("tr"); tr.className = "total";
+        const c = (text, cls) => { const x = document.createElement("td"); x.textContent = text; if (cls) x.className = cls; tr.appendChild(x); };
+        c(""); c(""); c("All files"); c(""); c("");
+        c(count(files.reduce((s, f) => s + (f.res ? f.res.stores.size : 0), 0)), "num");
+        c(count(files.reduce((s, f) => s + (f.res ? f.res.rows.length : 0), 0)), "num"); c(money(a.total), "num"); c("");
+        rows.push(tr);
+      }
+      t.replaceChildren(...rows);
+    }
+
+    function checkTotal(a, silent) {
+      a = a || analyse();
+      const out = $("matchResult");
+      matchOk = false; typedSoftech = null;
+      const typed = S.cleanNumber($("softechTotal").value);
+      if (typed === null) { if (!silent) { out.textContent = "Type a number, for example 103,313,647.71"; out.className = "bad"; } renderSave(a); return; }
+      const diff = S.abs(S.sub(a.total, S.dec(typed)));
+      if (S.cmp(diff, S.dec("0.01")) <= 0) {
+        out.textContent = `✅ MATCH — the files add up to ${egp(a.total)}, the same as SofTech (difference EGP ${money(diff)}).`;
+        out.className = "ok"; matchOk = true; typedSoftech = typed;
+      } else {
+        out.textContent = `❌ MISMATCH — the files add up to ${egp(a.total)}; SofTech says ${egp(S.dec(typed))} (difference EGP ${money(diff)}). Is a branch file missing?`;
+        out.className = "bad";
+      }
+      renderSave(a);
+    }
+
+    function renderSave(a) {
+      a = a || analyse();
+      const show = files.length && !a.errors.length && matchOk;
+      $("saveCard").classList.toggle("hidden", !(show || saved || uploading));
+      let msg = "";
+      if (!(window.BloomAuth && BloomAuth.hasRole("admin", "uploader"))) msg = "Your role can check files but not save them. Ask the admin for the Uploader role.";
+      $("saveMsg").textContent = msg;
+      $("saveBtn").disabled = !show || !!msg || uploading || saved;
+      // show the plan list under the save card
+      let plan = $("plan");
+      if (!plan) { plan = document.createElement("ul"); plan.id = "plan"; plan.className = "list"; $("saveMsg").after(plan); }
+      plan.replaceChildren(); a.plan.forEach(([t, c]) => li(plan, t, c));
+    }
+
+    function progress(fr, text) { $("progress").classList.remove("hidden"); $("bar").style.width = Math.round(fr * 100) + "%"; $("step").textContent = text; }
+    function lock(on) {
+      uploading = on;
+      ["files", "clearBtn", "softechTotal", "checkBtn", "snapshotDate", "saveBtn"].forEach((id) => { $(id).disabled = on; });
+      document.querySelector('label[for="files"]').style.pointerEvents = on ? "none" : "";
+      render();
+    }
+    async function rpc(name, args, tries = 1) {
+      for (let attempt = 1; ; attempt++) {
+        const { data, error } = await window.db.rpc(name, args);
+        if (!error) return data;
+        const retry = !error.code || /^(5|08)/.test(error.code) || /fetch|network/i.test(error.message || "");
+        if (attempt >= tries || !retry) throw new Error(error.message || String(error));
+        await new Promise((r) => setTimeout(r, 1500 * attempt));
+      }
+    }
+
+    async function save() {
+      const a = analyse();
+      if (!files.length || a.errors.length || !matchOk || uploading || saved) return;
+      const totalRows = files.reduce((s, f) => s + f.res.rows.length, 0);
+      const date = $("snapshotDate").value;
+      if (!confirm(`Save ${files.length} file(s) (${count(totalRows)} rows) as the stock snapshot of ${date}?\n\nTotal: ${egp(a.total)} (matches SofTech)\n\nIf ${date} already exists it will be REPLACED.`)) return;
+      lock(true);
+      $("saveResult").textContent = ""; $("saveResult").className = "";
+      let setId = null;
+      try {
+        progress(0.02, "Opening the upload…");
+        setId = await rpc("stock_set_begin", { p_snapshot_date: date, p_softech_total: typedSoftech, p_file_count: files.length });
+        let sent = 0;
+        for (const f of files) {
+          const rows = S.toUploadRows(f.res);
+          const batchId = await rpc("stock_set_add_file", {
+            p_set_id: setId, p_file_name: f.name, p_branch_code: f.branch || null,
+            p_branch_alias: f.branch ? (f.detected || null) : null, p_row_count: rows.length, p_file_total: S.toPlain(f.res.total) });
+          for (let i = 0; i < rows.length; i += CHUNK) {
+            await rpc("upload_add_rows", { p_batch_id: batchId, p_first_row_no: i + 1, p_rows: rows.slice(i, i + CHUNK) }, 3);
+            sent += Math.min(CHUNK, rows.length - i);
+            progress(0.05 + 0.85 * sent / totalRows, `Sending ${f.branch ? branchName(f.branch) : "stock"}… ${count(sent)} of ${count(totalRows)} rows`);
+          }
+        }
+        progress(0.95, "All files received. The database is re-checking every file and total, then saving (can take up to a minute)…");
+        const r = await rpc("stock_set_commit", { p_set_id: setId });
+        if (!r || !r.ok) { setId = null; throw new Error((r && r.reason) || "The database did not confirm the save."); }
+        saved = true; progress(1, "Done.");
+        const parts = [`✅ Saved — ${r.files.length} file(s), total ${egp(S.dec(r.total))}, matches SofTech. Snapshot of ${date}.`];
+        if (r.replaced_batches && r.replaced_batches.length) parts.push(`Replaced the earlier snapshot for ${date}.`);
+        if (r.new_items) parts.push(`${count(r.new_items)} new item code(s) added.`);
+        if (r.new_stores) parts.push(`${count(r.new_stores)} new store(s) added (mapped to UNMAPPED until an admin assigns a branch).`);
+        parts.push("Dashboard and stock health are updated. ");
+        $("saveResult").textContent = parts.join(" ");
+        const link = document.createElement("a"); link.href = "stock-health.html"; link.textContent = "Open Stock health →";
+        $("saveResult").appendChild(link);
+        $("saveResult").className = "ok";
+      } catch (e) {
+        console.error(e);
+        if (setId) { try { await window.db.rpc("stock_set_cancel", { p_set_id: setId }); } catch (x) { /* ignore */ } }
+        $("progress").classList.add("hidden");
+        $("saveResult").textContent = "❌ Not saved: " + e.message + " Your live data was not changed.";
+        $("saveResult").className = "bad";
+      } finally {
+        lock(false);
+      }
+    }
+
+    $("files").addEventListener("change", async (e) => { const l = [...e.target.files]; e.target.value = ""; if (l.length) await readFiles(l); });
+    $("clearBtn").addEventListener("click", () => { files = []; bulkSel.clear(); matchOk = false; saved = false; $("softechTotal").value = ""; $("matchResult").textContent = ""; $("saveResult").textContent = ""; $("progress").classList.add("hidden"); render(); });
+    $("selAll").addEventListener("click", () => { files.forEach((f) => { if (f.res) bulkSel.add(f); }); render(); });
+    $("selUnassigned").addEventListener("click", () => { bulkSel.clear(); files.forEach((f) => { if (f.res && !f.branch) bulkSel.add(f); }); render(); });
+    $("bulkApply").addEventListener("click", () => { const b = $("bulkBranch").value; if (b === "\u0000") return; [...bulkSel].forEach((f) => { if (f.res) f.branch = b; }); matchOk = false; render(); });
+    $("checkBtn").addEventListener("click", () => checkTotal());
+    $("softechTotal").addEventListener("keydown", (e) => { if (e.key === "Enter") checkTotal(); });
+    $("snapshotDate").addEventListener("change", () => { matchOk = false; render(); });
+    $("saveBtn").addEventListener("click", save);
+    window.addEventListener("beforeunload", (e) => { if (uploading) { e.preventDefault(); e.returnValue = ""; } });
+    BloomAuth.onReady(async () => { if (await loadChoices()) render(); });
+    window.BloomStockUpload = { readFiles };
+  </script>
+</body>
+</html>

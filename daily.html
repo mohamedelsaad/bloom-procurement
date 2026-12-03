@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bloom — Daily sellout insights</title>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --daily:#f472b6; --good:#34d399; --bad:#f87171; --warn:#fbbf24; --line:#334155;
+      --c-WALKIN:#38bdf8; --c-ONLINE:#a78bfa; --c-INSTASHOP:#f472b6; --c-BRANCH_DELIVERY:#34d399; --c-OTHER:#94a3b8; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; padding:32px 16px; }
+    .wrap { max-width:1200px; margin:0 auto; } a { color:var(--accent); }
+    .nav { display:flex; flex-wrap:wrap; gap:18px; margin-bottom:12px; } .nav a { text-decoration:none; }
+    header { text-align:center; margin-bottom:8px; } h1 { font-size:1.8rem; margin:0 0 4px; } .subtitle { color:var(--muted); margin:0; }
+    #status { margin-top:16px; padding:10px 16px; border-radius:10px; background:var(--card); border:1px solid var(--line); text-align:center; }
+    #status.ok { border-color:var(--good); color:var(--good); } #status.err { border-color:var(--bad); color:#fca5a5; }
+    .filter { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px 16px; margin-top:16px; display:flex; flex-wrap:wrap; gap:14px; align-items:flex-end; }
+    .fgroup { display:flex; flex-direction:column; gap:4px; } .fgroup label { color:var(--muted); font-size:0.75rem; text-transform:uppercase; letter-spacing:.04em; }
+    select { background:#0b1222; color:var(--text); border:1px solid var(--line); border-radius:9px; padding:8px 11px; font-size:0.88rem; }
+    .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin-top:16px; }
+    .kpi { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; } .kpi .l { color:var(--muted); font-size:0.78rem; text-transform:uppercase; } .kpi .v { font-size:1.35rem; font-weight:700; margin-top:4px; }
+    .tabs { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; } .tab { background:#0b1222; color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:8px 15px; cursor:pointer; font-size:0.88rem; font-weight:600; } .tab.active { background:var(--daily); color:#3a0f26; border-color:var(--daily); }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px 18px; margin-top:16px; }
+    .toolbar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
+    button { background:var(--accent); color:#06283d; border:none; padding:8px 14px; border-radius:9px; font-weight:600; cursor:pointer; font-size:0.85rem; } button.plain { background:none; color:var(--muted); border:1px solid var(--line); } button:hover { filter:brightness(1.08); }
+    .table-wrap { overflow-x:auto; margin-top:10px; } table { border-collapse:collapse; width:100%; font-size:0.84rem; }
+    th, td { border-bottom:1px solid var(--line); padding:7px 9px; text-align:left; white-space:nowrap; } th { color:var(--muted); font-weight:600; cursor:pointer; } th.num, td.num { text-align:right; font-variant-numeric:tabular-nums; }
+    tr.total td { font-weight:700; border-top:2px solid var(--line); }
+    .barcell { min-width:120px; } .bar { height:9px; border-radius:999px; }
+    .hbar { display:inline-block; height:14px; background:var(--daily); border-radius:3px; vertical-align:middle; }
+    .pill { display:inline-block; padding:1px 8px; border-radius:999px; font-size:0.72rem; } .dim { color:var(--muted); } .note { color:var(--muted); font-size:0.82rem; margin-top:8px; } .hidden { display:none; }
+    footer { text-align:center; color:var(--muted); font-size:0.8rem; margin-top:30px; }
+  </style>
+</head>
+<body>
+  <div class="wrap" data-protected hidden>
+    <div class="nav">
+      <a href="index.html">← Dashboard</a>
+      <a href="daily-upload.html">🧾 Upload daily</a>
+      <a href="trends.html">📈 Trends</a>
+      <a href="purchases.html">🛒 Purchases</a>
+      <a href="branches.html">🏬 Branches</a>
+    </div>
+    <header>
+      <h1>🧾 Daily sellout insights</h1>
+      <p class="subtitle">Channels · discounts · hourly · sellers · receivables · demand — from the detailed transaction log</p>
+    </header>
+
+    <div id="status">Loading…</div>
+
+    <div class="filter" id="filter">
+      <div class="fgroup"><label>Branch</label><select id="branch"></select></div>
+      <div class="fgroup"><label>Month</label><select id="month"></select></div>
+    </div>
+
+    <div class="cards" id="cards"></div>
+
+    <div class="tabs">
+      <div class="tab active" data-tab="channels">🛍️ Channels</div>
+      <div class="tab" data-tab="discounts">🏷️ Discounts</div>
+      <div class="tab" data-tab="hourly">⏰ Hourly</div>
+      <div class="tab" data-tab="sellers">🧑‍💼 Sellers</div>
+      <div class="tab" data-tab="receivables">📒 Receivables</div>
+      <div class="tab" data-tab="demand">📦 Demand</div>
+    </div>
+
+    <div class="card">
+      <div class="toolbar"><div id="tabTitle" style="font-weight:600"></div>
+        <div style="display:flex;gap:8px"><button class="plain" id="csvBtn" type="button">⬇ CSV</button><button id="xlsxBtn" type="button">⬇ Excel</button></div></div>
+      <div id="view"></div>
+      <p class="note" id="footNote"></p>
+    </div>
+
+    <footer>🔒 Team sign-in required · fee lines (delivery/zone) are kept in the money but excluded from units & baskets · seller performance is admin-only · the daily layer is isolated from every other report</footer>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="auth.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="softech-parser.js"></script>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const S = window.SofTech;
+    let channel = [], hourly = [], seller = [], receiv = [], demand = [], meta = null, branches = {};
+    let tab = "channels", lastHead = [], lastRows = [];
+    const CH = { WALKIN:"Walk-in", ONLINE:"Online Store", INSTASHOP:"Instashop", BRANCH_DELIVERY:"Branch delivery", OTHER:"Other" };
+    const grp = (n, dp = 2) => (n === null || n === "" || n === undefined) ? "—" : Number(n).toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp });
+    const egp = (n) => n === null ? "—" : grp(n);
+    const pct = (a, b) => Number(b) ? (Number(a) / Number(b) * 100) : 0;
+    const mLabel = (mid) => { const m = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]; return `${m[(mid % 100) - 1]} ${Math.floor(mid / 100)}`; };
+    function setStatus(m, k) { $("status").textContent = m; $("status").className = k || ""; }
+
+    async function load() {
+      const q = (t, c) => window.db.from(t).select(c);
+      const [ch, hr, se, rc, dm, mt, bc] = await Promise.all([
+        q("daily_channel_summary", "branch_code,month_id,channel_code,customer_group,invoices,net_sales::text,units::text,fee_income::text,before_discount::text,discount::text,item_lines"),
+        q("daily_hourly", "branch_code,month_id,hour,invoices,net_sales::text"),
+        q("daily_seller", "branch_code,month_id,seller,invoices,net_sales::text,units::text"),
+        q("daily_receivables", "branch_code,customer,customer_group,is_contract,invoices,net_after::text,paid::text,outstanding::text"),
+        q("daily_item_demand", "branch_code,month_id,item_code,item_name,units::text,net_sales::text,days_sold"),
+        window.db.from("daily_reports_meta").select("*").maybeSingle(),
+        window.db.rpc("sales_branch_choices"),
+      ]);
+      if (ch.error) { setStatus("⚠️ Could not load daily reports: " + ch.error.message, "err"); return false; }
+      channel = ch.data || []; hourly = hr.data || []; seller = se.error ? [] : (se.data || []); receiv = rc.data || []; demand = dm.data || []; meta = mt.data || null;
+      (bc.data && bc.data.branches || []).forEach((b) => branches[b.code] = b.name);
+      if (!channel.length) { setStatus("No daily data yet. Upload a daily sellout file to see insights.", "err"); return false; }
+      setStatus(`Loaded ${meta ? meta.invoices : "—"} invoice(s) · ${meta ? meta.months : "—"} month(s) · ${meta ? meta.branches : "—"} branch(es)`, "ok");
+      return true;
+    }
+
+    function buildFilters() {
+      const brs = [...new Set(channel.map((r) => r.branch_code))].sort();
+      $("branch").replaceChildren(...brs.map((b) => new Option(branches[b] || b, b)));
+      syncMonths();
+    }
+    function syncMonths() {
+      const b = $("branch").value;
+      const ms = [...new Set(channel.filter((r) => r.branch_code === b).map((r) => r.month_id))].sort((x, y) => y - x);
+      $("month").replaceChildren(new Option("All months", "all"), ...ms.map((m) => new Option(mLabel(m), m)));
+    }
+    const B = () => $("branch").value;
+    const M = () => $("month").value;
+    const inSel = (r) => r.branch_code === B() && (M() === "all" || String(r.month_id) === M());
+
+    function renderCards() {
+      const rows = channel.filter(inSel);
+      const net = rows.reduce((a, r) => a + Number(r.net_sales), 0);
+      const inv = rows.reduce((a, r) => a + r.invoices, 0);
+      const units = rows.reduce((a, r) => a + Number(r.units), 0);
+      const disc = rows.reduce((a, r) => a + Number(r.discount), 0);
+      const before = rows.reduce((a, r) => a + Number(r.before_discount), 0);
+      const c = $("cards"); c.replaceChildren();
+      const kpi = (v, l) => { const d = document.createElement("div"); d.className = "kpi"; d.innerHTML = `<div class="v">${v}</div><div class="l">${l}</div>`; return d; };
+      c.appendChild(kpi("EGP " + grp(net), "Net sales (after discount)"));
+      c.appendChild(kpi(grp(inv, 0), "Invoices"));
+      c.appendChild(kpi("EGP " + grp(inv ? net / inv : 0), "Avg basket value"));
+      c.appendChild(kpi(grp(units, 0), "Units (excl. fees)"));
+      c.appendChild(kpi(pct(disc, before).toFixed(1) + "%", "Discount depth"));
+    }
+
+    function table(head, rows, numIdx, bars) {
+      lastHead = head; lastRows = rows.map((r) => r.map((c) => (c && c.x !== undefined) ? c.x : c));
+      const t = document.createElement("table"); const hr = document.createElement("tr");
+      head.forEach((h, i) => { const th = document.createElement("th"); th.textContent = h; if (numIdx.includes(i)) th.className = "num"; hr.appendChild(th); }); t.appendChild(hr);
+      const max = bars != null ? Math.max(1, ...rows.map((r) => Number((r[bars] && r[bars].v) || 0))) : 0;
+      rows.forEach((r) => { const tr = document.createElement("tr"); if (r._total) tr.className = "total";
+        r.forEach((cell, i) => { if (i === 0 && cell && cell._k) return; const td = document.createElement("td"); if (numIdx.includes(i)) td.className = "num";
+          const val = (cell && cell.x !== undefined) ? cell.x : cell; td.textContent = val;
+          if (bars === i && cell && cell.v != null) { td.className = "num barcell"; const b = document.createElement("div"); b.className = "hbar"; b.style.width = Math.max(2, Math.round(Number(cell.v) / max * 90)) + "px"; if (cell.c) b.style.background = cell.c; td.append(" ", b); }
+          tr.appendChild(td); }); t.appendChild(tr); });
+      const w = document.createElement("div"); w.className = "table-wrap"; w.appendChild(t); return w;
+    }
+
+    function render() {
+      renderCards();
+      const v = $("view"); v.replaceChildren();
+      if (tab === "channels" || tab === "discounts") renderChannels(v);
+      else if (tab === "hourly") renderHourly(v);
+      else if (tab === "sellers") renderSellers(v);
+      else if (tab === "receivables") renderReceivables(v);
+      else renderDemand(v);
+    }
+
+    function renderChannels(v) {
+      const disc = tab === "discounts";
+      $("tabTitle").textContent = disc ? "Discount depth by channel" : "Sales by channel & customer type";
+      const rows = channel.filter(inSel);
+      const by = {};
+      rows.forEach((r) => { const o = by[r.channel_code] || (by[r.channel_code] = { net: 0, units: 0, inv: 0, before: 0, disc: 0, lines: 0, fee: 0, ind: 0, con: 0 });
+        o.net += +r.net_sales; o.units += +r.units; o.inv += r.invoices; o.before += +r.before_discount; o.disc += +r.discount; o.lines += r.item_lines; o.fee += +r.fee_income;
+        if (r.customer_group === "Contract") o.con += +r.net_sales; else o.ind += +r.net_sales; });
+      const totalNet = Object.values(by).reduce((a, o) => a + o.net, 0);
+      const order = Object.keys(by).sort((a, b) => by[b].net - by[a].net);
+      const out = order.map((k) => { const o = by[k];
+        return disc
+          ? [{ x: CH[k] || k, _k: 0 }, { x: egp(o.before) }, { x: egp(o.net) }, { x: egp(o.disc) }, { x: pct(o.disc, o.before).toFixed(1) + "%" }, { x: egp(o.fee) }]
+          : [{ x: CH[k] || k }, { x: egp(o.net), v: o.net, c: getComputedStyle(document.documentElement).getPropertyValue("--c-" + k) || null }, { x: pct(o.net, totalNet).toFixed(1) + "%" }, { x: grp(o.inv, 0) }, { x: egp(o.inv ? o.net / o.inv : 0) }, { x: grp(o.lines ? o.lines / o.inv : 0, 1) }, { x: grp(o.units, 0) }, { x: egp(o.con) }];
+      });
+      const head = disc ? ["Channel", "Before disc. (EGP)", "After (EGP)", "Discount (EGP)", "Discount %", "Fee income (EGP)"]
+        : ["Channel", "Net sales (EGP)", "Share", "Invoices", "Avg basket", "Basket size", "Units", "of which Contract"];
+      const numIdx = disc ? [1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6, 7];
+      v.appendChild(table(head, out, numIdx, disc ? null : 1));
+      $("footNote").textContent = disc ? "Discount = before − after; fee income (delivery/zone) is shown separately and kept out of item counts."
+        : "Avg basket = net ÷ invoices; basket size = item lines ÷ invoices (fees excluded). Channel from the seller/customer rules; contract shown for receivables.";
+    }
+    function renderHourly(v) {
+      $("tabTitle").textContent = "Sales by hour of day";
+      const rows = hourly.filter(inSel); const by = {};
+      rows.forEach((r) => { const o = by[r.hour] || (by[r.hour] = { inv: 0, net: 0 }); o.inv += r.invoices; o.net += +r.net_sales; });
+      const out = []; for (let h = 0; h < 24; h++) { const o = by[h]; if (!o) continue; out.push([{ x: `${String(h).padStart(2, "0")}:00` }, { x: grp(o.inv, 0) }, { x: egp(o.net), v: o.net }]); }
+      v.appendChild(table(["Hour", "Invoices", "Net sales (EGP)"], out, [1, 2], 2));
+      $("footNote").textContent = "Peak trading hours — use for staffing and delivery scheduling.";
+    }
+    function renderSellers(v) {
+      $("tabTitle").textContent = "Seller performance (admin only)";
+      if (!(window.BloomAuth && BloomAuth.hasRole("admin"))) { v.innerHTML = '<p class="dim">Seller performance is visible to admins only.</p>'; $("footNote").textContent = ""; lastHead = []; lastRows = []; return; }
+      const rows = seller.filter(inSel); const by = {};
+      rows.forEach((r) => { const o = by[r.seller] || (by[r.seller] = { inv: 0, net: 0, units: 0 }); o.inv += r.invoices; o.net += +r.net_sales; o.units += +r.units; });
+      const out = Object.entries(by).sort((a, b) => b[1].net - a[1].net).map(([s, o]) => [{ x: s }, { x: egp(o.net), v: o.net }, { x: grp(o.inv, 0) }, { x: egp(o.inv ? o.net / o.inv : 0) }, { x: grp(o.units, 0) }]);
+      v.appendChild(table(["Seller", "Net sales (EGP)", "Invoices", "Avg basket", "Units"], out, [1, 2, 3, 4], 1));
+      $("footNote").textContent = "Online-store sellers (online.0x) count under the Online channel.";
+    }
+    function renderReceivables(v) {
+      $("tabTitle").textContent = "Contract receivables (money owed)";
+      const rows = receiv.filter((r) => r.branch_code === B() && r.is_contract && Number(r.outstanding) > 0.001).sort((a, b) => Number(b.outstanding) - Number(a.outstanding));
+      const out = rows.map((r) => [{ x: r.customer }, { x: egp(r.net_after) }, { x: egp(r.paid) }, { x: egp(r.outstanding), v: Number(r.outstanding) }, { x: grp(r.invoices, 0) }]);
+      const totOut = rows.reduce((a, r) => a + Number(r.outstanding), 0);
+      out.push([{ x: "Total owed", _k: 0 }, { x: "" }, { x: "" }, { x: egp(totOut) }, { x: "" }].map((c, i) => i === 0 ? Object.assign(c, {}) : c));
+      const tbl = table(["Customer / scheme", "Billed (EGP)", "Paid (EGP)", "Outstanding (EGP)", "Invoices"], out, [1, 2, 3, 4], 3);
+      tbl.querySelector("tr:last-child").className = "total";
+      v.appendChild(tbl);
+      $("footNote").textContent = "Outstanding = after-discount − paid at sale, for contract/insurance customers (across all loaded months).";
+    }
+    function renderDemand(v) {
+      $("tabTitle").textContent = "Item demand (top 300 by units)";
+      const rows = demand.filter(inSel); const by = {};
+      rows.forEach((r) => { const o = by[r.item_code] || (by[r.item_code] = { name: r.item_name, units: 0, net: 0, days: 0 }); o.units += +r.units; o.net += +r.net_sales; o.days = Math.max(o.days, r.days_sold); });
+      const out = Object.entries(by).sort((a, b) => b[1].units - a[1].units).slice(0, 300).map(([code, o]) => [{ x: o.name || code }, { x: code }, { x: grp(o.units, 0), v: o.units }, { x: egp(o.net) }, { x: grp(o.days, 0) }, { x: grp(o.days ? o.units / o.days : 0, 1) }]);
+      v.appendChild(table(["Item", "Code", "Units", "Net (EGP)", "Days sold", "Units/day"], out, [2, 3, 4, 5], 2));
+      $("footNote").textContent = "Units/day = units ÷ days sold — the velocity that feeds lost-sales (Phase B) and the order calendar (Phase C).";
+    }
+
+    function exportCSV() { const esc = (s) => /[",\n]/.test(s) ? '"' + String(s).replace(/"/g, '""') + '"' : String(s);
+      const lines = [lastHead.map(esc).join(","), ...lastRows.map((r) => r.map(esc).join(","))];
+      dl(new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8" }), `bloom-daily-${tab}.csv`); }
+    function exportXLSX() { if (!window.XLSX) return alert("Excel library did not load; use CSV.");
+      const ws = XLSX.utils.aoa_to_sheet([lastHead, ...lastRows]); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, tab); XLSX.writeFile(wb, `bloom-daily-${tab}.xlsx`); }
+    function dl(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+
+    $("branch").addEventListener("change", () => { syncMonths(); render(); });
+    $("month").addEventListener("change", render);
+    document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => { tab = t.dataset.tab; document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab)); render(); }));
+    $("csvBtn").addEventListener("click", exportCSV); $("xlsxBtn").addEventListener("click", exportXLSX);
+    BloomAuth.onReady(async () => { if (await load()) { buildFilters(); render(); } });
+    window.BloomDaily = { load, render, state: () => ({ channel: channel.length, tab, branch: B(), month: M() }), setTab: (t) => { tab = t; render(); } };
+  </script>
+</body>
+</html>

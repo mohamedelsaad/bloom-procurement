@@ -99,6 +99,7 @@
   function detectType(normalizedHeaderText) {
     const h = normalizedHeaderText;
     if (h.includes("سعرالشراء") && h.includes("المخزن") && h.includes("الكود") && h.includes("الرصيد")) return "STOCK";
+    if (h.includes("سجلالحركةالتفصيلي") || (h.includes("المسددحاليا") && h.includes("رقمالمستند") && h.includes("البائع"))) return "DAILY";
     if (h.includes("متوسطتكلفةالوحدة") && h.includes("اجماليكمية") && h.includes("المورد")) return "PURCHASE";
     if (h.includes("مبلغالربح") && h.includes("المبلغ") && h.includes("كود")) return "SALES_AMOUNT";
     if (h.includes("الصنف") && h.includes("كود") && h.includes("الكمية")) return "SALES_OTHER";
@@ -201,6 +202,7 @@
     const res = newResult(detectType(normHeader(headerText)), "SofTech HTML export", headerText);
     const firstRow = text.search(/visibility\s*:\s*hidden/i);
     res.branchName = branchFromHtmlHead(firstRow > 0 ? text.slice(0, firstRow) : head);
+    if (res.type === "DAILY") return parseDailyRows(res, text, onProgress);
     if (res.type !== "SALES_AMOUNT" && res.type !== "STOCK" && res.type !== "PURCHASE") return res;
 
     const chunks = text.split(/<TR\b/i);
@@ -227,6 +229,41 @@
         if (c.length < 14) continue;
         addStock(res, { barcode: c[0], expiry: c[1], cost: c[3], price: c[4], supplier: c[5],
                         balance: c[10], store: c[11], item: c[12], code: c[13] });
+      }
+    }
+    if (onProgress) onProgress(1);
+    return res;
+  }
+
+  // ---------- 4b. SofTech DAILY transaction log (سجل الحركة التفصيلي) ----------
+  // Master-detail: an invoice header row (its date cell carries a time) then its
+  // item lines. Each invoice keeps its lines; the reconciliation total is
+  // Σ after-discount of SALE invoices minus RETURN invoices (nets returns).
+  const TIME_RE = /\d{1,2}:\d{2}:\d{2}\s*(AM|PM|ص|م)/i;
+  const FEE_DAILY_RE = /online\s*delivery|instashop|del\.?\s*zone|delivery\s*fee|رسوم|توصيل|زون/i;
+  async function parseDailyRows(res, text, onProgress) {
+    res.invoices = [];
+    let cur = null;
+    const chunks = text.split(/<TR\b/i); chunks.shift();
+    for (let i = 0; i < chunks.length; i++) {
+      if (i % 4000 === 0) { if (onProgress) onProgress(i / chunks.length); await tick(); }
+      const c = [...chunks[i].matchAll(/<TD\b[^>]*>([\s\S]*?)<\/TD>/gi)].map((m) => cellText(m[1]));
+      if (c.length < 5) continue;
+      if (TIME_RE.test(c[8] || "")) {
+        // invoice header: [txn_type, before, after, paid_now, cust_type, customer, invoice_no, seller, datetime]
+        const after = cleanNumber(c[2]);
+        if (after === null) { res.stats.badRows++; cur = null; continue; }
+        const isReturn = /مرتجع|مردود|return/i.test(c[0] || "");
+        cur = { txn_type: c[0] || "", is_return: isReturn, before: cleanNumber(c[1]) ?? "0", after,
+          paid: cleanNumber(c[3]) ?? "0", customer_type: c[4] || "", customer: c[5] || "",
+          invoice_no: c[6] || "", seller: c[7] || "", datetime: c[8] || "", lines: [] };
+        res.invoices.push(cur);
+        res.total = isReturn ? sub(res.total, dec(after)) : add(res.total, dec(after));
+      } else if (cur && c[4] && cleanNumber(c[0]) !== null && cleanNumber(c[2]) !== null) {
+        // item line: [line_total, unit_price, qty, item_name, item_code]
+        cur.lines.push({ code: c[4], item: c[3] || c[4], qty: cleanNumber(c[2]) ?? "0",
+          unit: cleanNumber(c[1]) ?? "", total: cleanNumber(c[0]), fee: FEE_DAILY_RE.test(c[3] || "") });
+        res.items.add(c[4]);
       }
     }
     if (onProgress) onProgress(1);
@@ -312,6 +349,7 @@
       return res.rows.map((r) => ({ code: r.code, item: r.item, supplier: r.supplier,
         qty: r.qty, total: r.total, unit: r.unit, bonus: r.bonus }));
     }
+    if (res.type === "DAILY") return res.invoices;   // already shaped (invoice header + its lines[])
     return res.rows.map((r) => ({ code: r.code, item: r.item, qty: r.qty,
       amount: r.amount, profit: r.profit, fee: r.isFee, supplier: r.supplier }));
   }
